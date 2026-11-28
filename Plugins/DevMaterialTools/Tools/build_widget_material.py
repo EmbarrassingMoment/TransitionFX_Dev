@@ -8,9 +8,12 @@ PostProcess マスター M_Transition_<Effect> から Widget 版を生成する�
   1. 既存の M_Widget_/MI_Widget_ を削除 (冪等)
   2. M_Transition_<Effect> を複製
   3. 最終段 (SceneTexture → ComponentMask → Lerp → Emissive) を特定
+       - Lerp.A が Named Reroute 経由 (tfx_material_graph.py の finish() は "col" を経由する) なら
+         Usage → Declaration → その入力 と辿る。その Declaration の Usage が他に無いことも確認する
        - Opacity の供給元 = Lerp.Alpha に刺さっていた式 (Iris では MF_ApplyInvert.Result)
        - Emissive の供給元 = VectorParameter "FadeColor"
-  4. Lerp / ComponentMask / SceneTexture を削除  ← ドメイン変更より先 (先に変えると一時的にコンパイル失敗ログが出る)
+  4. Lerp / 経由した Named Reroute / ComponentMask / SceneTexture を削除
+     ← ドメイン変更より先 (先に変えると一時的にコンパイル失敗ログが出る)
   5. Domain=UI, BlendMode=Translucent
   6. FadeColor → EmissiveColor, Alpha 供給元 → Opacity を接続
      → DevMaterialTools.sync_root_input_use_constant でルート入力の UseConstant を接続状態に合わせ直す
@@ -26,6 +29,7 @@ PostProcess マスター M_Transition_<Effect> から Widget 版を生成する�
   - SceneTexture/ComponentMask/Lerp/FadeColor が 1 個ずつでない
   - SceneTexture.UVs が接続されている (Pixelate のようにシーンを歪める効果はオーバーレイで再現不可)
   - Lerp の A/B が逆 (Slice)。Alpha の意味が反転するため対象外
+  - Lerp.A のシーン色を経由する Named Reroute が他の場所でも使われている (消すと他が壊れる)
 
 print はコマンドレットでは見えないため、結果は Saved/DevMaterialTools/build_widget_batch.result.json に JSON で書く。
 
@@ -105,6 +109,31 @@ def input_source(mat, expr, input_name=None):
     return src, out_name
 
 
+def resolve_named_reroutes(mat, exprs, node):
+    """Named Reroute Usage を Declaration の入力まで辿って実際の供給元を返す。
+    戻り値 (source, passed): passed は経由した (Usage, Declaration) の組。
+    Usage の Declaration は Python から見えないため、DevMaterialTools で名前を取り同名の Declaration を探す。
+    Declaration が見つからない・同名が複数あるときは source=None。"""
+    passed = []
+    for _ in range(16):  # 循環に備えた上限
+        if not isinstance(node, unreal.MaterialExpressionNamedRerouteUsage):
+            return node, passed
+        name = dev.get_named_reroute_usage_display_name(node)
+        decls = [e for e in exprs if isinstance(e, unreal.MaterialExpressionNamedRerouteDeclaration)
+                 and str(e.get_editor_property("name")) == name]
+        if not name or len(decls) != 1:
+            return None, passed
+        passed.append((node, decls[0]))
+        node, _ = input_source(mat, decls[0])
+    return None, passed
+
+
+def reroute_usage_count(exprs, decl):
+    name = str(decl.get_editor_property("name"))
+    return len([e for e in exprs if isinstance(e, unreal.MaterialExpressionNamedRerouteUsage)
+                and dev.get_named_reroute_usage_display_name(e) == name])
+
+
 def short(obj):
     return obj.get_name() if obj else None
 
@@ -153,17 +182,30 @@ def convert_material(c, effect):
         c.log["aborted"] = "unsupported: effect samples the scene with modified UVs (cannot be an overlay)"
         return None
     lerp_a, _ = input_source(mat, lerp, "A")
-    if not c.check("Lerp.A is the scene mask (canonical A/B order)", lerp_a is masks[0]):
-        c.log["aborted"] = "unsupported: Lerp A/B swapped (alpha semantics inverted)"
+    scene_src, reroutes = resolve_named_reroutes(mat, exprs, lerp_a)
+    if reroutes:
+        c.log["lerp_a_reroutes"] = [str(d.get_editor_property("name")) for _, d in reroutes]
+    if not c.check("Lerp.A is the scene mask (canonical A/B order)", scene_src is masks[0]):
+        if scene_src is None:
+            c.log["aborted"] = "unsupported: Lerp.A comes through an unlinked or ambiguous Named Reroute"
+        elif scene_src is fades[0]:
+            c.log["aborted"] = "unsupported: Lerp A/B swapped (alpha semantics inverted)"
+        else:
+            c.log["aborted"] = f"unsupported: Lerp.A is not the scene colour ({short(scene_src)})"
+        return None
+    shared = [str(d.get_editor_property("name")) for _, d in reroutes if reroute_usage_count(exprs, d) != 1]
+    if not c.check("scene colour reroutes used only by the final Lerp", not shared):
+        c.log["aborted"] = f"unsupported: scene colour reroute {shared} is used elsewhere"
         return None
     alpha_src, alpha_out = input_source(mat, lerp, "Alpha")
     if not c.check("Lerp.Alpha connected", alpha_src is not None):
         return None
     c.log["opacity_source"] = {"expression": short(alpha_src), "class": alpha_src.get_class().get_name(), "output": alpha_out}
 
-    for e in (lerp, masks[0], scenes[0]):
+    doomed = [lerp] + [n for pair in reroutes for n in pair] + [masks[0], scenes[0]]
+    for e in doomed:
         mel.delete_material_expression(mat, e)
-    c.step("deleted lerp/mask/scene")
+    c.step(f"deleted lerp/{len(reroutes) * 2} reroute nodes/mask/scene")
 
     mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_UI)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -180,7 +222,7 @@ def convert_material(c, effect):
     c.check("blend translucent", mat.get_editor_property("blend_mode") == unreal.BlendMode.BLEND_TRANSLUCENT)
     after = len(list(dev.get_material_expressions(mat)))
     c.log["expr_count_after"] = after
-    c.check("expression count = before - 3", after == len(exprs) - 3)
+    c.check(f"expression count = before - {len(doomed)}", after == len(exprs) - len(doomed))
     c.check("material saved", lib.save_asset(dst))
     return mat
 
