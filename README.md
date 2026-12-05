@@ -61,7 +61,7 @@ The manager runs as a **GameInstance Subsystem**, persisting state across level 
 A ready-to-use sample project is available on the [Releases page](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases).
 It includes the full plugin source and two sample levels:
 
-*   **`L_ShowCase`:** Plays 48 presets: 32 of the 33 built-in effects (plus `DA_FadeToBlack`) and the 15 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
+*   **`L_ShowCase`:** Plays 49 presets: 33 of the 34 built-in effects (plus `DA_FadeToBlack`) and the 15 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
 *   **`L_WidgetLayerSample`:** Covers half the screen with an opaque UMG panel so you can compare widget-layer presets with their PostProcess counterparts. See [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) (Japanese).
 
 ▶ [Watch the sample video on YouTube](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
@@ -271,6 +271,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Tiles** | The screen is divided into a grid, and blocks expand outward from the center like a wave. | ![Tiles](docs/images/effect_tiles.webp) |
 | **Spiral Tiles** | Tiles pop in one after another along a rectangular spiral with two arms, which start at the top-left and bottom-right corners and close in the center of the screen. Column and row counts, the number of arms (1 or 2), and the number of tiles growing at once are adjustable. | ![Spiral Tiles](docs/images/effect_spiral_tiles.webp) |
 | **Box Roll** | Boxes roll in from the right edge and stack up row by row until they cover the screen. Row count, roll speed, and per-column/per-row stagger are adjustable. | ![Box Roll](docs/images/effect_boxroll.webp) |
+| **Equalizer** | LED equalizer bars bounce to their own rhythm while the overall level rises, then the gaps between them close to cover the screen. Bar and segment counts, tempo, bounce height and the gaps are adjustable. | ![Equalizer](docs/images/effect_equalizer.webp) |
 | **Polka Dots** | A wave of expanding circles (halftone pattern) covers the screen. Pop and modern look. | ![Polka Dots](docs/images/effect_polka_dots.webp) |
 | **Blinds** | Stylish stripe/venetian blind effect. Stripes expand and merge to cover the screen. | ![Blinds](docs/images/effect_blinds.webp) |
 | **Slice** | The screen is cut into strips that slide off-screen in alternating directions with staggered timing. Slice count, direction, softness, and stagger are adjustable. | ![Slice](docs/images/effect_slice.webp) |

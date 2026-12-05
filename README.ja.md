@@ -72,7 +72,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 
 すぐに試せるサンプルプロジェクトを [Releases ページ](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases) から入手できます。プラグインのソース一式と、次の 2 つのサンプルレベルが含まれています。
 
-*   **`L_ShowCase`:** 48 種のプリセットを再生できます。33 種の組み込みエフェクトのうち 32 種（+ `DA_FadeToBlack`）と、ウィジェットレイヤー版（`DA_Widget_*`）プリセット 15 種です。詳しくは [ShowCase Level](docs/SHOWCASE_LEVEL.md) を参照してください。
+*   **`L_ShowCase`:** 49 種のプリセットを再生できます。34 種の組み込みエフェクトのうち 33 種（+ `DA_FadeToBlack`）と、ウィジェットレイヤー版（`DA_Widget_*`）プリセット 15 種です。詳しくは [ShowCase Level](docs/SHOWCASE_LEVEL.md) を参照してください。
 *   **`L_WidgetLayerSample`:** 画面の半分を不透明な UMG パネルで覆い、ウィジェットレイヤー版プリセットと PostProcess 版を比較できます。詳しくは [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) を参照してください。
 
 ▶ [YouTube でサンプル動画を見る](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
@@ -282,6 +282,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Tiles** | 画面がグリッド状に分割され、ブロックが中央から波のように拡大します。 | ![Tiles](docs/images/effect_tiles.webp) |
 | **Spiral Tiles** | 左上と右下の角から2本のアームが渦巻き（矩形スパイラル）の順にタイルを1枚ずつ出しながら中央へ進み、画面の真ん中で閉じるトランジション。列数・行数、アームの本数（1 または 2）、同時に成長するタイルの数を調整可能。 | ![Spiral Tiles](docs/images/effect_spiral_tiles.webp) |
 | **Box Roll** | 画面右から箱が転がり込み、下の段から順に積み上がって画面を覆うトランジション。段数、転がる速度、列・段ごとの遅延を調整可能。 | ![Box Roll](docs/images/effect_boxroll.webp) |
+| **Equalizer** | LED イコライザーのバーがそれぞれのリズムで跳ねながら全体のレベルが上がり、最後にすき間が閉じて画面を覆うトランジション。バー数・セグメント数、テンポ、跳ねる大きさ、すき間を調整可能。 | ![Equalizer](docs/images/effect_equalizer.webp) |
 | **Polka Dots** | 拡大する円（ハーフトーンパターン）の波が画面を覆います。ポップでモダンな外観。 | ![Polka Dots](docs/images/effect_polka_dots.webp) |
 | **Blinds** | スタイリッシュなストライプ/ベネチアンブラインド効果。ストライプが拡大・結合して画面を覆います。 | ![Blinds](docs/images/effect_blinds.webp) |
 | **Slice** | 画面が短冊（ストリップ）状に分割され、交互に反対方向へスライドしながら画面外へ抜けていくトランジション。分割数、方向、エッジの柔らかさ、タイミングのずれを調整可能。 | ![Slice](docs/images/effect_slice.webp) |

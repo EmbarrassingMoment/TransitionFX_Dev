@@ -8,7 +8,7 @@ TransitionFX プラグインに含まれる全トランジションエフェク�
 - **ウィジェット**: `Content/Widget/WBP_ShowCase.uasset`
 
 ShowCase レベルを PIE (Play In Editor) で実行すると、画面下部に操作パネルが表示される。
-ボタン操作で 48 種のトランジションプリセット（PostProcess 版 33 種 + ウィジェットレイヤー版 15 種）を切り替え・再生できる。
+ボタン操作で 49 種のトランジションプリセット（PostProcess 版 34 種 + ウィジェットレイヤー版 15 種）を切り替え・再生できる。
 
 ## 操作方法
 
@@ -54,18 +54,18 @@ StartTransition(Forward, bHoldAtMax=true)
 | `bIsPlayAll` | `Boolean` | Play All モードフラグ |
 | `TransitionManager` | `UTransitionManagerSubsystem*` | サブシステム参照キャッシュ |
 
-## 含まれるプリセット (33 種)
+## 含まれるプリセット (34 種)
 
 Fade, Iris, Diamond, DiamondWipe, RadialWipe, CrossWipe, CornerWipe, Box, BoxRoll, Triangle,
 Hexagon, Spiral, Tiles, RandomTiles, Blinds, PolkaDots, CheckerBoard, FlowerIris,
 TVSwitchOff, WavyCurtain, Wind, Pixelate, Split, SlidingDoor, Fan, Slice, Dissolve,
-TextureMask, StripeCascade, RippleRings, OrbitRings, SpiralTiles, FadeToBlack
+TextureMask, StripeCascade, RippleRings, OrbitRings, SpiralTiles, Equalizer, FadeToBlack
 
 > **Note:** `DA_LinearWipe` はプラグインに含まれるが、現在の ShowCase レベルからは参照されていない（唯一の未収録エフェクト）。
 
 ## ウィジェットレイヤー版プリセット (15 種)
 
-`WidgetTransitionEffect` を使う `DA_Widget_*` プリセットもリストに含まれ、`DA_WavyCurtain` と `DA_Wind` の間にアルファベット順で並ぶ（一覧の 33〜47 番目）。
+`WidgetTransitionEffect` を使う `DA_Widget_*` プリセットもリストに含まれ、`DA_WavyCurtain` と `DA_Wind` の間にアルファベット順で並ぶ（一覧の 34〜48 番目）。
 
 Widget_Blinds, Widget_CheckerBoard, Widget_CornerWipe, Widget_Diamond, Widget_Dissolve, Widget_Fade,
 Widget_FadeToBlack, Widget_Hexagon, Widget_Iris, Widget_LinearWipe, Widget_PolkaDots, Widget_RadialWipe,

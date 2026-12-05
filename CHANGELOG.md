@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **New effect: Equalizer** (34 built-in effects) — LED equalizer bars bounce to their own rhythm while the overall level rises, and the gaps between bars and segments close at the end to cover the screen. It comes as a preset (`DA_Equalizer`, **Linear** easing so the beat stays even), a material instance (`MI_Transition_Equalizer`) and a master material (`M_Transition_Equalizer`) with `Progress` / `Invert` / `FadeColor` and `Bars` (18), `Segments` (14), `Tempo` (4, average bounces per transition), `Bounce` (0.42), `BarGap` (0.26), `SegmentGap` (0.28) and `CloseStart` (0.82, when the gaps start closing). Unlike the other effects the bars move up and down, so a pixel can be covered and then uncovered again during the transition; `Progress` 0 is still fully clear and 1 fully covered. PostProcess only (no widget-layer variant yet). Registered in `L_ShowCase`. Rendered in UE 5.8, the mask matches the numpy prototype: every lit segment is identical, differences are only on antialiased edges.
+
+### Changed
+
+- The effect count is 34 instead of 33 in the plugin description (`TransitionFX.uplugin`), README (EN/JA), the plugin's `AGENTS.md`, the Preview Tool manual and the ShowCase level document; their effect lists include Equalizer, and README (EN/JA) shows its preview.
+- Sample project / dev tooling only: `build_m_equalizer.py` builds the Equalizer master. `build_effect_assets.py` gives `DA_Equalizer` Linear easing. The new `render_effect_mask.py` draws a master's mask at given `Progress` values in UE 5.8 (a temporary unsaved copy with the mask wired to Emissive), for checking new effects and making README previews.
+
 ## [1.7.1] - 2026-11-25
 
 ### Changed
