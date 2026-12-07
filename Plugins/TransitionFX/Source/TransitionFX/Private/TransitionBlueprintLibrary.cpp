@@ -5,30 +5,24 @@
 #include "Engine/LatentActionManager.h"
 #include "LatentActions.h"
 #include "TransitionFXConfig.h"
+#include "TransitionFXEasing.h"
 #include "TransitionManagerSubsystem.h"
 #include "TransitionSequence.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
-#include "PostProcessTransitionEffect.h"
 #include "TransitionPreset.h"
-#include "Curves/CurveFloat.h"
 #include "TransitionFX.h"
 
 /**
- * Latent action that polls the transition manager and completes when the current
- * transition finishes, stops without finishing, or the manager becomes invalid.
+ * Base of the latent actions below: holds the node's output link and the transition manager it
+ * waits on, and fires the output once Poll returns true. A null manager finishes on the first update.
  */
-class FTransitionLatentAction : public FPendingLatentAction
+class FTransitionLatentActionBase : public FPendingLatentAction
 {
 public:
-	FLatentActionInfo ExecutionFunction;
-	int32 OutputLink;
-	FWeakObjectPtr CallbackTarget;
-	TWeakObjectPtr<UTransitionManagerSubsystem> Manager;
-
-	FTransitionLatentAction(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager)
-		: ExecutionFunction(InLatentInfo)
+	FTransitionLatentActionBase(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager)
+		: ExecutionFunction(InLatentInfo.ExecutionFunction)
 		, OutputLink(InLatentInfo.Linkage)
 		, CallbackTarget(InLatentInfo.CallbackTarget)
 		, Manager(InManager)
@@ -37,19 +31,27 @@ public:
 
 	virtual void UpdateOperation(FLatentResponse& Response) override
 	{
-		bool bFinished = true;
-
-		if (Manager.IsValid())
-		{
-			// If we're done (finished hold phase or fully completed), we trigger.
-			// Safety: a transition that is no longer playing without having completed was
-			// stopped (StopTransition / ForceClear) or failed to start, and will never
-			// complete, so stop waiting to avoid hanging the Blueprint.
-			bFinished = Manager->IsCurrentTransitionFinished() || !Manager->IsTransitionPlaying();
-		}
-
-		Response.FinishAndTriggerIf(bFinished, ExecutionFunction.ExecutionFunction, OutputLink, CallbackTarget);
+		Response.FinishAndTriggerIf(Poll(), ExecutionFunction, OutputLink, CallbackTarget);
 	}
+
+protected:
+	/** Called on every update while the action is pending. Returning true finishes the action and fires the node's output. */
+	virtual bool Poll() = 0;
+
+	FName ExecutionFunction;
+	int32 OutputLink;
+	FWeakObjectPtr CallbackTarget;
+	TWeakObjectPtr<UTransitionManagerSubsystem> Manager;
+};
+
+/**
+ * Latent action that polls the transition manager and completes when the current
+ * transition finishes, stops without finishing, or the manager becomes invalid.
+ */
+class FTransitionLatentAction : public FTransitionLatentActionBase
+{
+public:
+	using FTransitionLatentActionBase::FTransitionLatentActionBase;
 
 #if WITH_EDITOR
 	virtual FString GetDescription() const override
@@ -57,91 +59,46 @@ public:
 		return TEXT("Waiting for transition...");
 	}
 #endif
+
+protected:
+	virtual bool Poll() override
+	{
+		if (!Manager.IsValid())
+		{
+			return true;
+		}
+
+		// If we're done (finished hold phase or fully completed), we trigger.
+		// Safety: a transition that is no longer playing without having completed was
+		// stopped (StopTransition / ForceClear) or failed to start, and will never
+		// complete, so stop waiting to avoid hanging the Blueprint.
+		return Manager->IsCurrentTransitionFinished() || !Manager->IsTransitionPlaying();
+	}
 };
 
 /**
  * Latent action that starts a fade-out transition, waits for it to finish,
  * then opens the specified level. Prepares auto-reverse for the new level.
  */
-class FOpenLevelTransitionLatentAction : public FPendingLatentAction
+class FOpenLevelTransitionLatentAction : public FTransitionLatentActionBase
 {
 public:
-	FLatentActionInfo ExecutionFunction;
-	int32 OutputLink;
-	FWeakObjectPtr CallbackTarget;
-	TWeakObjectPtr<UTransitionManagerSubsystem> Manager;
-	FName LevelName;
-	TWeakObjectPtr<const UObject> WorldContextObject;
-
-	/** Opens the level on the first update without a transition (no playable preset was available). */
-	bool bOpenWithoutTransition = false;
-
-	FOpenLevelTransitionLatentAction(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager, FName InLevelName, UTransitionPreset* Preset, float Duration, const UObject* InWorldContextObject)
-		: ExecutionFunction(InLatentInfo)
-		, OutputLink(InLatentInfo.Linkage)
-		, CallbackTarget(InLatentInfo.CallbackTarget)
-		, Manager(InManager)
+	/**
+	 * Starts the fade-out unless bInOpenWithoutTransition is set (no playable preset was available),
+	 * in which case the level is opened on the first update without a transition.
+	 */
+	FOpenLevelTransitionLatentAction(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager, FName InLevelName, UTransitionPreset* Preset, float Duration, const UObject* InWorldContextObject, bool bInOpenWithoutTransition)
+		: FTransitionLatentActionBase(InLatentInfo, InManager)
 		, LevelName(InLevelName)
 		, WorldContextObject(InWorldContextObject)
+		, bOpenWithoutTransition(bInOpenWithoutTransition)
 	{
-		if (Manager.IsValid())
+		if (Manager.IsValid() && !bOpenWithoutTransition)
 		{
 			// Prepare Auto Reverse for the NEXT level and start the Fade Out (Forward, Invert=False).
 			// This action opens the level itself, so the subsystem does not bind its own OpenLevel.
 			Manager->StartLevelFadeOut(LevelName, Preset, Duration, /*bOpenLevelWhenFadedOut=*/false);
 		}
-	}
-
-	virtual void UpdateOperation(FLatentResponse& Response) override
-	{
-		bool bFinished = false;
-
-		if (bOpenWithoutTransition)
-		{
-			// Open the level here, as the transition path does, so Completed fires before travel
-			// tears down this world.
-			if (const UObject* WorldContext = WorldContextObject.Get())
-			{
-				UGameplayStatics::OpenLevel(WorldContext, LevelName);
-			}
-			bFinished = true;
-		}
-		else if (Manager.IsValid())
-		{
-			// The fade-out was stopped, replaced by another transition or force-cleared, which
-			// cancelled the level transition (including the auto-reverse fade-in), or another
-			// level transition has taken over.
-			if (!Manager->bIsLevelFadeOutPending || Manager->PendingLevelName != LevelName)
-			{
-				UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Transition stopped or replaced before it completed. Aborting level load."));
-				bFinished = true;
-			}
-			// If transition finished (reached 1.0), we trigger OpenLevel
-			else if (Manager->IsCurrentTransitionFinished())
-			{
-				// The level is being opened: keep the auto-reverse fade-in prepared for it.
-				Manager->bIsLevelFadeOutPending = false;
-
-				if (const UObject* WorldContext = WorldContextObject.Get())
-				{
-					UGameplayStatics::OpenLevel(WorldContext, LevelName);
-				}
-				bFinished = true;
-			}
-			// Safety: If transition was stopped manually, we should abort to avoid hanging
-			else if (!Manager->IsTransitionPlaying())
-			{
-				UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Transition stopped manually. Aborting level load."));
-				Manager->CancelPendingLevelTransition();
-				bFinished = true;
-			}
-		}
-		else
-		{
-			bFinished = true;
-		}
-
-		Response.FinishAndTriggerIf(bFinished, ExecutionFunction.ExecutionFunction, OutputLink, CallbackTarget);
 	}
 
 #if WITH_EDITOR
@@ -150,39 +107,74 @@ public:
 		return FString::Printf(TEXT("Opening Level %s after transition..."), *LevelName.ToString());
 	}
 #endif
+
+protected:
+	virtual bool Poll() override
+	{
+		if (bOpenWithoutTransition)
+		{
+			// Open the level here, as the transition path does, so Completed fires before travel
+			// tears down this world.
+			OpenLevel();
+			return true;
+		}
+
+		if (!Manager.IsValid())
+		{
+			return true;
+		}
+
+		// The fade-out was stopped, replaced by another transition or force-cleared, which
+		// cancelled the level transition (including the auto-reverse fade-in), or another
+		// level transition has taken over.
+		if (!Manager->bIsLevelFadeOutPending || Manager->PendingLevelName != LevelName)
+		{
+			UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Transition stopped or replaced before it completed. Aborting level load."));
+			return true;
+		}
+
+		// If transition finished (reached 1.0), we trigger OpenLevel
+		if (Manager->IsCurrentTransitionFinished())
+		{
+			// The level is being opened: keep the auto-reverse fade-in prepared for it.
+			Manager->bIsLevelFadeOutPending = false;
+			OpenLevel();
+			return true;
+		}
+
+		// Safety: If transition was stopped manually, we should abort to avoid hanging
+		if (!Manager->IsTransitionPlaying())
+		{
+			UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Transition stopped manually. Aborting level load."));
+			Manager->CancelPendingLevelTransition();
+			return true;
+		}
+
+		return false;
+	}
+
+private:
+	void OpenLevel() const
+	{
+		if (const UObject* WorldContext = WorldContextObject.Get())
+		{
+			UGameplayStatics::OpenLevel(WorldContext, LevelName);
+		}
+	}
+
+	FName LevelName;
+	TWeakObjectPtr<const UObject> WorldContextObject;
+	bool bOpenWithoutTransition = false;
 };
 
 /**
  * Latent action that polls the transition manager and completes when the
  * currently playing sequence finishes or the manager becomes invalid.
  */
-class FTransitionSequenceLatentAction : public FPendingLatentAction
+class FTransitionSequenceLatentAction : public FTransitionLatentActionBase
 {
 public:
-	FLatentActionInfo ExecutionFunction;
-	int32 OutputLink;
-	FWeakObjectPtr CallbackTarget;
-	TWeakObjectPtr<UTransitionManagerSubsystem> Manager;
-
-	FTransitionSequenceLatentAction(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager)
-		: ExecutionFunction(InLatentInfo)
-		, OutputLink(InLatentInfo.Linkage)
-		, CallbackTarget(InLatentInfo.CallbackTarget)
-		, Manager(InManager)
-	{
-	}
-
-	virtual void UpdateOperation(FLatentResponse& Response) override
-	{
-		bool bFinished = true;
-
-		if (Manager.IsValid())
-		{
-			bFinished = !Manager->IsSequencePlaying();
-		}
-
-		Response.FinishAndTriggerIf(bFinished, ExecutionFunction.ExecutionFunction, OutputLink, CallbackTarget);
-	}
+	using FTransitionLatentActionBase::FTransitionLatentActionBase;
 
 #if WITH_EDITOR
 	virtual FString GetDescription() const override
@@ -190,27 +182,97 @@ public:
 		return TEXT("Waiting for transition sequence...");
 	}
 #endif
+
+protected:
+	virtual bool Poll() override
+	{
+		return !Manager.IsValid() || !Manager->IsSequencePlaying();
+	}
 };
+
+namespace
+{
+	/** What a latent node needs to start, from BeginLatentNode. */
+	struct FLatentNodeContext
+	{
+		/** The world's latent action manager. Null when the call must be ignored: there is no world, or this node already has a pending action. */
+		FLatentActionManager* LatentActions = nullptr;
+
+		/** The transition manager. Null when the world has no GameInstance (e.g. an editor world); the node then finishes on its first update. */
+		UTransitionManagerSubsystem* Manager = nullptr;
+	};
+
+	/** Resolves the world, the latent action manager and the transition manager for a latent node of action type TAction. */
+	template <typename TAction>
+	FLatentNodeContext BeginLatentNode(const UObject* WorldContextObject, const FLatentActionInfo& LatentInfo)
+	{
+		FLatentNodeContext Context;
+
+		UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull) : nullptr;
+		if (!World)
+		{
+			return Context;
+		}
+
+		FLatentActionManager& LatentActions = World->GetLatentActionManager();
+		if (LatentActions.FindExistingAction<TAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) != nullptr)
+		{
+			return Context;
+		}
+
+		Context.LatentActions = &LatentActions;
+		if (UGameInstance* GameInstance = World->GetGameInstance())
+		{
+			Context.Manager = GameInstance->GetSubsystem<UTransitionManagerSubsystem>();
+		}
+		return Context;
+	}
+
+	/** Registers an action of type TAction that finishes on its first update, so a node that cannot play does not hang. */
+	template <typename TAction>
+	void FinishLatentNode(const UObject* WorldContextObject, const FLatentActionInfo& LatentInfo)
+	{
+		const FLatentNodeContext Context = BeginLatentNode<TAction>(WorldContextObject, LatentInfo);
+		if (Context.LatentActions)
+		{
+			Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new TAction(LatentInfo, nullptr));
+		}
+	}
+
+	void WarnNoManager(const TCHAR* NodeName)
+	{
+		UE_LOG(LogTransitionFX, Warning, TEXT("%s: The world has no GameInstance, so there is no TransitionManagerSubsystem. Finishing without playing."), NodeName);
+	}
+
+	/** Body of PlayTransitionAndWait, shared with the nodes that forward to it. NodeName is the node that warnings name. */
+	void StartTransitionAndWait(const UObject* WorldContextObject, UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, const FTransitionParameters& OverrideParams, const FLatentActionInfo& LatentInfo, const TCHAR* NodeName)
+	{
+		const FLatentNodeContext Context = BeginLatentNode<FTransitionLatentAction>(WorldContextObject, LatentInfo);
+		if (!Context.LatentActions)
+		{
+			return;
+		}
+
+		if (Context.Manager)
+		{
+			Context.Manager->StartTransition(Preset, Mode, PlaySpeed, bInvert, false, OverrideParams);
+		}
+		else
+		{
+			WarnNoManager(NodeName);
+		}
+
+		Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionLatentAction(LatentInfo, Context.Manager));
+	}
+}
 
 /** Starts a transition and registers a latent action that completes when the transition finishes. */
 void UTransitionBlueprintLibrary::PlayTransitionAndWait(const UObject* WorldContextObject, UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, FTransitionParameters OverrideParams, struct FLatentActionInfo LatentInfo)
 {
-	if (UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull))
-	{
-		FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
-		if (LatentActionManager.FindExistingAction<FTransitionLatentAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) == nullptr)
-		{
-			UTransitionManagerSubsystem* Manager = World->GetGameInstance()->GetSubsystem<UTransitionManagerSubsystem>();
-			if (Manager)
-			{
-				Manager->StartTransition(Preset, Mode, PlaySpeed, bInvert, false, OverrideParams);
-				LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionLatentAction(LatentInfo, Manager));
-			}
-		}
-	}
+	StartTransitionAndWait(WorldContextObject, Preset, Mode, PlaySpeed, bInvert, OverrideParams, LatentInfo, TEXT("PlayTransitionAndWait"));
 }
 
-/** Selects a random preset from the array and delegates to PlayTransitionAndWait. */
+/** Selects a random preset from the array and plays it like PlayTransitionAndWait. */
 void UTransitionBlueprintLibrary::PlayRandomTransitionAndWait(const UObject* WorldContextObject, const TArray<UTransitionPreset*>& Presets, ETransitionMode Mode, float PlaySpeed, bool bInvert, FTransitionParameters OverrideParams, struct FLatentActionInfo LatentInfo)
 {
 	if (Presets.IsEmpty())
@@ -218,15 +280,7 @@ void UTransitionBlueprintLibrary::PlayRandomTransitionAndWait(const UObject* Wor
 		UE_LOG(LogTransitionFX, Warning, TEXT("PlayRandomTransitionAndWait: Presets array is empty."));
 
 		// Finish immediately to prevent hanging
-		if (UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull))
-		{
-			FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
-			if (LatentActionManager.FindExistingAction<FTransitionLatentAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) == nullptr)
-			{
-				// Passing nullptr for Manager will cause FTransitionLatentAction::UpdateOperation to return true immediately
-				LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionLatentAction(LatentInfo, nullptr));
-			}
-		}
+		FinishLatentNode<FTransitionLatentAction>(WorldContextObject, LatentInfo);
 		return;
 	}
 
@@ -238,109 +292,17 @@ void UTransitionBlueprintLibrary::PlayRandomTransitionAndWait(const UObject* Wor
 		UE_LOG(LogTransitionFX, Warning, TEXT("PlayRandomTransitionAndWait: Selected preset at index %d is null."), Index);
 
 		// Finish immediately to prevent hanging
-		if (UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull))
-		{
-			FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
-			if (LatentActionManager.FindExistingAction<FTransitionLatentAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) == nullptr)
-			{
-				LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionLatentAction(LatentInfo, nullptr));
-			}
-		}
+		FinishLatentNode<FTransitionLatentAction>(WorldContextObject, LatentInfo);
 		return;
 	}
 
-	PlayTransitionAndWait(WorldContextObject, SelectedPreset, Mode, PlaySpeed, bInvert, OverrideParams, LatentInfo);
+	StartTransitionAndWait(WorldContextObject, SelectedPreset, Mode, PlaySpeed, bInvert, OverrideParams, LatentInfo, TEXT("PlayRandomTransitionAndWait"));
 }
 
-/**
- * Maps a linear alpha value through the specified easing function.
- * Supports sine, cubic, exponential, elastic, bounce, and custom curve easing.
- */
+/** Maps a linear alpha value through the specified easing function (see TransitionFXEasing::Apply). */
 float UTransitionBlueprintLibrary::ApplyEasing(float Alpha, ETransitionEasing EasingType, const UCurveFloat* CustomCurve)
 {
-	// Clamp input
-	float x = FMath::Clamp(Alpha, 0.0f, 1.0f);
-
-	switch (EasingType)
-	{
-	case ETransitionEasing::Linear:
-		return x;
-
-	case ETransitionEasing::EaseInSine:
-		return 1.0f - FMath::Cos((x * PI) / 2.0f);
-
-	case ETransitionEasing::EaseOutSine:
-		return FMath::Sin((x * PI) / 2.0f);
-
-	case ETransitionEasing::EaseInOutSine:
-		return -(FMath::Cos(PI * x) - 1.0f) / 2.0f;
-
-	case ETransitionEasing::EaseInCubic:
-		return x * x * x;
-
-	case ETransitionEasing::EaseOutCubic:
-		return 1.0f - FMath::Pow(1.0f - x, 3.0f);
-
-	case ETransitionEasing::EaseInOutCubic:
-		return x < 0.5f ? 4.0f * x * x * x : 1.0f - FMath::Pow(-2.0f * x + 2.0f, 3.0f) / 2.0f;
-
-	case ETransitionEasing::EaseInExpo:
-		return x == 0.0f ? 0.0f : FMath::Pow(2.0f, 10.0f * (x - 1.0f));
-
-	case ETransitionEasing::EaseOutExpo:
-		return x == 1.0f ? 1.0f : 1.0f - FMath::Pow(2.0f, -10.0f * x);
-
-	case ETransitionEasing::EaseInOutExpo:
-	{
-		if (x == 0.0f) return 0.0f;
-		if (x == 1.0f) return 1.0f;
-		const float x2 = x * 2.0f;
-		if (x2 < 1.0f) return 0.5f * FMath::Pow(2.0f, 10.0f * (x2 - 1.0f));
-		return 0.5f * (2.0f - FMath::Pow(2.0f, -10.0f * (x2 - 1.0f)));
-	}
-
-	case ETransitionEasing::EaseOutElastic:
-	{
-		static constexpr float ELASTIC_C4 = (2.0f * PI) / 3.0f;
-		return x == 0.0f ? 0.0f : x == 1.0f ? 1.0f : FMath::Pow(2.0f, -10.0f * x) * FMath::Sin((x * 10.0f - 0.75f) * ELASTIC_C4) + 1.0f;
-	}
-
-	case ETransitionEasing::EaseOutBounce:
-	{
-		static constexpr float BOUNCE_N1 = 7.5625f;
-		static constexpr float BOUNCE_D1 = 2.75f;
-
-		if (x < 1.0f / BOUNCE_D1)
-		{
-			return BOUNCE_N1 * x * x;
-		}
-		else if (x < 2.0f / BOUNCE_D1)
-		{
-			x -= 1.5f / BOUNCE_D1;
-			return BOUNCE_N1 * x * x + 0.75f;
-		}
-		else if (x < 2.5f / BOUNCE_D1)
-		{
-			x -= 2.25f / BOUNCE_D1;
-			return BOUNCE_N1 * x * x + 0.9375f;
-		}
-		else
-		{
-			x -= 2.625f / BOUNCE_D1;
-			return BOUNCE_N1 * x * x + 0.984375f;
-		}
-	}
-
-	case ETransitionEasing::Custom:
-		if (CustomCurve)
-		{
-			return CustomCurve->GetFloatValue(x);
-		}
-		return x;
-
-	default:
-		return x;
-	}
+	return TransitionFXEasing::Apply(Alpha, EasingType, CustomCurve);
 }
 
 /** Retrieves the TransitionManagerSubsystem from the world context. Returns nullptr on failure. */
@@ -366,58 +328,22 @@ bool UTransitionBlueprintLibrary::IsAnyTransitionPlaying(const UObject* WorldCon
 	return false;
 }
 
-/**
- * Internal helper that creates a transient preset from the default fade data
- * and starts a transition in the specified mode with a black color overlay.
- */
-static void QuickFadeInternal(const UObject* WorldContextObject, float Duration, ETransitionMode Mode)
-{
-	if (UTransitionManagerSubsystem* Manager = UTransitionBlueprintLibrary::GetTransitionManager(WorldContextObject))
-	{
-		UTransitionPreset* TempPreset = NewObject<UTransitionPreset>(Manager);
-
-		// Try to load default Fade data to get the material
-		UTransitionPreset* FadeData = Manager->GetDefaultFadePreset();
-
-		if (FadeData)
-		{
-			TempPreset->EffectClass = FadeData->EffectClass;
-			TempPreset->TransitionMaterial = FadeData->TransitionMaterial;
-		}
-		else
-		{
-			// Fallback to manual setup if DataAsset is missing
-			TempPreset->EffectClass = UPostProcessTransitionEffect::StaticClass();
-
-			// Try to load the Fade material as fallback
-			TempPreset->TransitionMaterial = LoadObject<UMaterialInterface>(nullptr, TransitionFXConfig::FallbackFadeMaterialPath);
-
-			if (!TempPreset->TransitionMaterial)
-			{
-				// Last resort: Log warning
-				UE_LOG(LogTransitionFX, Warning, TEXT("QuickFade: Could not find DA_FadeToBlack or M_Transition_Fade. Transition may not be visible."));
-			}
-		}
-
-		TempPreset->DefaultDuration = Duration;
-
-		FTransitionParameters Params;
-		Params.VectorParams.Add(TransitionFXConfig::ColorParamName, FLinearColor::Black);
-
-		Manager->StartTransition(TempPreset, Mode, 1.0f, false, false, Params);
-	}
-}
-
 /** Convenience function to fade the screen to black (forward direction). */
 void UTransitionBlueprintLibrary::QuickFadeToBlack(const UObject* WorldContextObject, float Duration)
 {
-	QuickFadeInternal(WorldContextObject, Duration, ETransitionMode::Forward);
+	if (UTransitionManagerSubsystem* Manager = GetTransitionManager(WorldContextObject))
+	{
+		Manager->PlayQuickFade(Duration, ETransitionMode::Forward);
+	}
 }
 
 /** Convenience function to fade the screen from black (reverse direction). */
 void UTransitionBlueprintLibrary::QuickFadeFromBlack(const UObject* WorldContextObject, float Duration)
 {
-	QuickFadeInternal(WorldContextObject, Duration, ETransitionMode::Reverse);
+	if (UTransitionManagerSubsystem* Manager = GetTransitionManager(WorldContextObject))
+	{
+		Manager->PlayQuickFade(Duration, ETransitionMode::Reverse);
+	}
 }
 
 /** Delegates to the manager subsystem to perform a "Fade Out -> Open Level -> Fade In" sequence. */
@@ -432,37 +358,38 @@ void UTransitionBlueprintLibrary::OpenLevelWithTransition(const UObject* WorldCo
 /** Starts a fade-out, opens the level when done, and completes the latent action. Falls back to default preset if null. */
 void UTransitionBlueprintLibrary::OpenLevelWithTransitionAndWait(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration, struct FLatentActionInfo LatentInfo)
 {
-	if (UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull))
+	const FLatentNodeContext Context = BeginLatentNode<FOpenLevelTransitionLatentAction>(WorldContextObject, LatentInfo);
+	if (!Context.LatentActions)
 	{
-		FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
-		if (LatentActionManager.FindExistingAction<FOpenLevelTransitionLatentAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) == nullptr)
-		{
-			UTransitionManagerSubsystem* Manager = World->GetGameInstance()->GetSubsystem<UTransitionManagerSubsystem>();
-			if (Manager)
-			{
-				if (!Preset)
-				{
-					UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Null Preset provided. Falling back to default fade."));
-					Preset = Manager->GetDefaultFadePreset();
-				}
-
-				// Without a playable preset the fade-out could never start, so open the level without a
-				// transition. The latent action opens it on its first update and fires Completed in that
-				// same update; calling OpenLevel here instead would travel at the start of the next frame,
-				// before the action is ever polled, and Completed would never fire.
-				if (!Preset || !Preset->IsPlayable())
-				{
-					UE_LOG(LogTransitionFX, Error, TEXT("OpenLevelWithTransitionAndWait: No playable preset (the default fade preset could not be loaded, or the preset has no TransitionMaterial or EffectClass). Opening '%s' without a transition."), *LevelName.ToString());
-					FOpenLevelTransitionLatentAction* Action = new FOpenLevelTransitionLatentAction(LatentInfo, nullptr, LevelName, nullptr, Duration, WorldContextObject);
-					Action->bOpenWithoutTransition = true;
-					LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, Action);
-					return;
-				}
-
-				LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, Manager, LevelName, Preset, Duration, WorldContextObject));
-			}
-		}
+		return;
 	}
+
+	UTransitionManagerSubsystem* Manager = Context.Manager;
+	if (!Manager)
+	{
+		WarnNoManager(TEXT("OpenLevelWithTransitionAndWait"));
+		Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, nullptr, LevelName, nullptr, Duration, WorldContextObject, /*bInOpenWithoutTransition=*/false));
+		return;
+	}
+
+	if (!Preset)
+	{
+		UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Null Preset provided. Falling back to default fade."));
+		Preset = Manager->GetDefaultFadePreset();
+	}
+
+	// Without a playable preset the fade-out could never start, so open the level without a
+	// transition. The latent action opens it on its first update and fires Completed in that
+	// same update; calling OpenLevel here instead would travel at the start of the next frame,
+	// before the action is ever polled, and Completed would never fire.
+	if (!Preset || !Preset->IsPlayable())
+	{
+		UE_LOG(LogTransitionFX, Error, TEXT("OpenLevelWithTransitionAndWait: No playable preset (the default fade preset could not be loaded, or the preset has no TransitionMaterial or EffectClass). Opening '%s' without a transition."), *LevelName.ToString());
+		Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, nullptr, LevelName, nullptr, Duration, WorldContextObject, /*bInOpenWithoutTransition=*/true));
+		return;
+	}
+
+	Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, Manager, LevelName, Preset, Duration, WorldContextObject, /*bInOpenWithoutTransition=*/false));
 }
 
 /**
@@ -472,63 +399,44 @@ void UTransitionBlueprintLibrary::OpenLevelWithTransitionAndWait(const UObject* 
  */
 void UTransitionBlueprintLibrary::PlaySequenceAndWait(const UObject* WorldContextObject, UTransitionSequence* Sequence, struct FLatentActionInfo LatentInfo)
 {
-	UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull) : nullptr;
-	if (!World)
+	const FLatentNodeContext Context = BeginLatentNode<FTransitionSequenceLatentAction>(WorldContextObject, LatentInfo);
+	if (!Context.LatentActions)
 	{
 		return;
 	}
-
-	FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
-	if (LatentActionManager.FindExistingAction<FTransitionSequenceLatentAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) != nullptr)
-	{
-		return;
-	}
-
-	UTransitionManagerSubsystem* Manager = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UTransitionManagerSubsystem>() : nullptr;
 
 	if (!Sequence || Sequence->Entries.Num() == 0)
 	{
 		UE_LOG(LogTransitionFX, Warning, TEXT("PlaySequenceAndWait: Sequence is null or empty. Finishing immediately."));
-		// Passing nullptr causes FTransitionSequenceLatentAction::UpdateOperation to return true on first poll.
-		LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionSequenceLatentAction(LatentInfo, nullptr));
+		// Passing nullptr causes FTransitionSequenceLatentAction to finish on its first update.
+		Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionSequenceLatentAction(LatentInfo, nullptr));
 		return;
 	}
 
-	if (!Manager)
+	if (Context.Manager)
 	{
-		LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionSequenceLatentAction(LatentInfo, nullptr));
-		return;
+		Context.Manager->PlaySequence(Sequence);
+	}
+	else
+	{
+		WarnNoManager(TEXT("PlaySequenceAndWait"));
 	}
 
-	Manager->PlaySequence(Sequence);
-	LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionSequenceLatentAction(LatentInfo, Manager));
+	Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionSequenceLatentAction(LatentInfo, Context.Manager));
 }
 
-/** Converts duration to play speed, starts the transition, and registers a latent action for completion. */
+/** Converts duration to play speed and plays the preset like PlayTransitionAndWait. */
 void UTransitionBlueprintLibrary::PlayTransitionAndWaitWithDuration(const UObject* WorldContextObject, UTransitionPreset* Preset, ETransitionMode Mode, float Duration, bool bInvert, FTransitionParameters OverrideParams, struct FLatentActionInfo LatentInfo)
 {
-	if (UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull))
+	if (!Preset)
 	{
-		FLatentActionManager& LatentActionManager = World->GetLatentActionManager();
-		if (LatentActionManager.FindExistingAction<FTransitionLatentAction>(LatentInfo.CallbackTarget, LatentInfo.UUID) == nullptr)
-		{
-			UTransitionManagerSubsystem* Manager = World->GetGameInstance()->GetSubsystem<UTransitionManagerSubsystem>();
-			if (Manager)
-			{
-				if (Preset)
-				{
-					float PlaySpeed = TransitionFXConfig::CalculatePlaySpeed(Preset->DefaultDuration, Duration);
-
-					Manager->StartTransition(Preset, Mode, PlaySpeed, bInvert, false, OverrideParams);
-					LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionLatentAction(LatentInfo, Manager));
-				}
-				else
-				{
-					UE_LOG(LogTransitionFX, Warning, TEXT("PlayTransitionAndWaitWithDuration called with null preset."));
-					// Finish immediately to prevent Blueprint from hanging
-					LatentActionManager.AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FTransitionLatentAction(LatentInfo, nullptr));
-				}
-			}
-		}
+		// Unlike PlayTransitionAndWait, a null preset does not reach StartTransition (which would
+		// force-clear the current transition): the node just finishes.
+		UE_LOG(LogTransitionFX, Warning, TEXT("PlayTransitionAndWaitWithDuration called with null preset."));
+		FinishLatentNode<FTransitionLatentAction>(WorldContextObject, LatentInfo);
+		return;
 	}
+
+	const float PlaySpeed = TransitionFXConfig::CalculatePlaySpeed(Preset->DefaultDuration, Duration);
+	StartTransitionAndWait(WorldContextObject, Preset, Mode, PlaySpeed, bInvert, OverrideParams, LatentInfo, TEXT("PlayTransitionAndWaitWithDuration"));
 }

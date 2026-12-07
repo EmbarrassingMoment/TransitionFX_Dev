@@ -29,7 +29,7 @@ public:
 	/** Updates the material's Progress parameter and calls UpdateMaterialParameters. */
 	virtual void UpdateProgress(float Progress) override;
 
-	/** Destroys the post-process volume and clears the dynamic material reference. */
+	/** Destroys the post-process volume. The dynamic material is kept for reuse by the next Initialize. */
 	virtual void Cleanup() override;
 
 	/** Sets the material's Invert parameter (1.0 for inverted, 0.0 for normal). */
