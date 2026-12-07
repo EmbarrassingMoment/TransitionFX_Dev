@@ -30,29 +30,9 @@ void UWidgetTransitionEffect::Initialize(UWorld* World, UTransitionPreset* Prese
 
 	// Create or reuse the dynamic material. The effect object is the Outer (not the World)
 	// because Brush keeps a reference to it; a World-outered MID would pin the old world
-	// in memory across level travel.
-	if (DynamicMaterial && DynamicMaterial->Parent == Preset->TransitionMaterial)
+	// in memory across level travel. The material is kept while the effect waits in the pool.
+	if (!TransitionFXMaterialUtils::AcquireTransitionMID(DynamicMaterial, Preset->TransitionMaterial, this))
 	{
-		DynamicMaterial->ClearParameterValues();
-	}
-	else
-	{
-		DynamicMaterial = UMaterialInstanceDynamic::Create(Preset->TransitionMaterial, this);
-	}
-
-	if (!DynamicMaterial)
-	{
-		UE_LOG(LogTransitionFX, Error, TEXT("WidgetTransitionEffect: Failed to create Dynamic Material Instance"));
-		return;
-	}
-
-	// Check for "Progress" parameter
-	float TempVal = 0.0f;
-	static const FMaterialParameterInfo ProgressInfo(TransitionFXConfig::ProgressParamName);
-	if (!DynamicMaterial->GetScalarParameterValue(ProgressInfo, TempVal))
-	{
-		UE_LOG(LogTransitionFX, Error, TEXT("TransitionFX: Material '%s' is missing 'Progress' parameter. Transition will not animate."), *Preset->TransitionMaterial->GetName());
-		DynamicMaterial = nullptr;
 		return;
 	}
 
@@ -90,22 +70,21 @@ void UWidgetTransitionEffect::UpdateProgress(float Progress)
 	}
 }
 
-/** Removes the overlay from the viewport and releases the material. The widget is kept for reuse. */
+/**
+ * Removes the overlay from the viewport and detaches the material from the brush. The widget and
+ * the dynamic material are kept, so the next Initialize with the same material reuses them.
+ */
 void UWidgetTransitionEffect::Cleanup()
 {
 	RemoveOverlayFromViewport();
 
 	Brush.SetResourceObject(nullptr);
-	DynamicMaterial = nullptr;
 }
 
-/** Sets the Invert material parameter. The material uses |Invert - Mask| to flip the alpha. */
+/** Sets the Invert material parameter (1.0 / 0.0). The material uses |Invert - Mask| to flip the alpha. */
 void UWidgetTransitionEffect::SetInvert(bool bInvert)
 {
-	if (DynamicMaterial)
-	{
-		DynamicMaterial->SetScalarParameterValue(TransitionFXConfig::InvertParamName, bInvert ? 1.0f : 0.0f);
-	}
+	TransitionFXMaterialUtils::SetInvert(DynamicMaterial, bInvert);
 }
 
 /** Applies runtime parameter overrides (scalar, vector, texture) to the dynamic material instance. */

@@ -6,6 +6,16 @@
 #include "TransitionFXTypes.generated.h"
 
 /**
+ * Direction mode for transition playback.
+ */
+UENUM(BlueprintType)
+enum class ETransitionMode : uint8
+{
+	Forward UMETA(DisplayName = "Fade Out (0 to 1)"),
+	Reverse UMETA(DisplayName = "Fade In (1 to 0)")
+};
+
+/**
  * Procedural easing functions for transitions.
  */
 UENUM(BlueprintType)

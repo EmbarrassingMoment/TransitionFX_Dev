@@ -56,7 +56,8 @@ Material parameter "Progress" [0.0→1.0] drives SDF shader on screen
 | `ITransitionEffect` | `Public/ITransitionEffect.h` | Interface for effect implementations (`Initialize`, `UpdateProgress`, `Cleanup`, `SetInvert`) |
 | `UPostProcessTransitionEffect` | `Public/PostProcessTransitionEffect.h` | Concrete implementation: creates a PostProcess volume + dynamic material instance |
 | `UWidgetTransitionEffect` | `Public/WidgetTransitionEffect.h` | Concrete implementation for the widget layer: full-viewport Slate `SImage` with a UI-domain dynamic material, added via `AddViewportWidgetContent` at `UTransitionPreset::WidgetZOrder`; covers UMG/Slate UI |
-| `TransitionFXMaterialUtils` | `Public/TransitionFXMaterialUtils.h` | `ApplyParameters()` — shared scalar/vector/texture override logic used by both effect classes |
+| `TransitionFXMaterialUtils` | `Public/TransitionFXMaterialUtils.h` | The material contract shared by both effect classes: `AcquireTransitionMID()` (create-or-reuse the MID, reject materials without `Progress`), `SetInvert()`, `ApplyParameters()` (scalar/vector/texture overrides). Only the MID: display surface and MID lifetime stay in each effect |
+| `TransitionFXEasing` | `Public/TransitionFXEasing.h` | `TransitionFXEasing::Apply()` — easing math used by the subsystem and the editor preview; `UTransitionBlueprintLibrary::ApplyEasing` is the Blueprint wrapper |
 | `UTransitionBlueprintLibrary` | `Public/TransitionBlueprintLibrary.h` | Blueprint-callable latent actions and helper nodes |
 | `UTransitionSequence` | `Public/TransitionSequence.h` | Data Asset for chaining multiple transitions; each `FTransitionSequenceEntry` holds preset, mode, duration override, delay |
 | `UTransitionSequencePlayer` | `Public/TransitionSequencePlayer.h` | Internal sequence playback engine owned by the subsystem; owns step/loop/delay state and drives `StartTransition` per entry |
@@ -65,11 +66,11 @@ Material parameter "Progress" [0.0→1.0] drives SDF shader on screen
 
 ### Effect Pool
 
-`UTransitionManagerSubsystem` maintains a `TMap<UClass*, FTransitionEffectPool>` capped per class by `UTransitionFXSettings::MaxPoolSizePerEffectClass` (default 3, Project Settings > Plugins > TransitionFX). Always return effects to the pool via `CleanupAndPoolCurrentEffect()` — never destroy them directly.
+`UTransitionManagerSubsystem` maintains a `TMap<UClass*, FTransitionEffectPool>` capped per class by `UTransitionFXSettings::MaxPoolSizePerEffectClass` (default 3, Project Settings > Plugins > TransitionFX). Always return effects to the pool via `CleanupAndPoolCurrentEffect()` / `ReleaseEffect()` — never destroy them directly. Pooled effects keep their dynamic material (reused when the next preset has the same material), but `Cleanup()` must leave nothing in the world: the subsystem drops effects that do not fit in the pool without telling them, so the PostProcess volume is destroyed in `Cleanup()`.
 
 ### Easing
 
-Easing is applied in the subsystem's `Tick()` using `ETransitionEasing` (12+ built-in curves + `UCurveFloat` custom). The raw `[0,1]` progress is eased before being written to the material's `Progress` parameter.
+Easing is applied in the subsystem's `Tick()` using `ETransitionEasing` (12+ built-in curves + `UCurveFloat` custom); the math is `TransitionFXEasing::Apply()`. The raw `[0,1]` progress is eased before being written to the material's `Progress` parameter.
 
 ### Level Transition Pattern
 

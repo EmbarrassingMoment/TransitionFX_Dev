@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The latent nodes *Play Transition And Wait*, *Play Transition And Wait With Duration*, *Play Random Transition And Wait* and *Open Level With Transition And Wait* no longer crash when they run in a world without a GameInstance (for example an Editor Utility Widget in the editor world). They log a warning and finish without playing. *Play Sequence And Wait* already finished in that case and now logs the same warning.
+
+### Changed
+
+- Effects keep their dynamic material instance while they wait in the effect pool, so a transition with the same material as the pooled effect's last one reuses it (its parameter overrides are cleared) instead of creating a new one. The PostProcess volume is still destroyed in `Cleanup`, because the subsystem drops effects that do not fit in the pool (or all of them with `MaxPoolSizePerEffectClass=0`) and a kept volume would stay behind in the world. C++ subclasses of the built-in effects: `DynamicMaterial` is no longer null after `Cleanup`. `UPostProcessTransitionEffect` creates its material with the effect as Outer, like `UWidgetTransitionEffect` (before, it was created in the transient package).
+- *Quick Fade To Black* / *Quick Fade From Black* reuse one transient preset instead of creating a `UTransitionPreset` on every call. The fade itself is unchanged.
+- C++: `ETransitionMode` is declared in `TransitionFXTypes.h` (it was in `TransitionManagerSubsystem.h`, which still provides it). `TransitionSequence.h` no longer includes `TransitionManagerSubsystem.h`; code that used the subsystem through that include must include `TransitionManagerSubsystem.h` itself.
+- C++: the easing math is `TransitionFXEasing::Apply` in the new `TransitionFXEasing.h`; the subsystem and the editor preview call it directly, and `UTransitionBlueprintLibrary::ApplyEasing` wraps it with the same results.
+- C++: `TransitionFXMaterialUtils` adds `AcquireTransitionMID` (create or reuse the effect's dynamic material, reject materials without `Progress`) and `SetInvert`, which both built-in effects now use. Custom effects can use them too.
+- Build: the runtime module no longer depends on `InputCore`, `UMG`, `RenderCore` and `Projects`, and the editor module no longer on `RHI` and `Projects`; none of them was used. A game module that used `UMG` or `InputCore` only through TransitionFX's public dependencies must now list them in its own `Build.cs`.
+- Internal, no behavior change: `StartTransition` is split into `AcquireEffect` / `SetupEffect` / `ReleaseEffect` / `PlayTransitionSound`, and the latent actions share a base class and one setup path.
+
 ## [1.7.1] - 2026-11-25
 
 ### Changed
