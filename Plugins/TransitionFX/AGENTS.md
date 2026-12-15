@@ -109,7 +109,7 @@ Unbind delegates bound in Level Blueprints on `EndPlay`, or bind in the GameInst
 Blinds, Box, BoxRoll, CheckerBoard, CornerWipe, CrossWipe, Diamond, DiamondWipe, Dissolve, Equalizer, Fade, FadeToBlack, Fan, FlowerIris, Hexagon, Iris, LinearWipe, OrbitRings, Pixelate, PolkaDots, RadialWipe, RandomTiles, RippleRings, Slice, SlidingDoor, Spiral, SpiralTiles, Split, StripeCascade, TVSwitchOff, TextureMask, Tiles, Triangle, WavyCurtain, Wind.
 
 **Widget-layer presets** (`Data/DA_Widget_*`, materials `Materials/Widget/Instances/MI_Widget_*`):
-Blinds, CheckerBoard, CornerWipe, Diamond, Dissolve, Fade, FadeToBlack, Hexagon, Iris, LinearWipe, PolkaDots, RadialWipe, RandomTiles, SlidingDoor, TextureMask.
+Blinds, Box, CheckerBoard, CornerWipe, CrossWipe, Diamond, Dissolve, Fade, FadeToBlack, Fan, Hexagon, Iris, LinearWipe, PolkaDots, RadialWipe, RandomTiles, SlidingDoor, Split, TVSwitchOff, TextureMask, Tiles.
 Pixelate and Slice have **no** widget-layer variant by design.
 
 **Sequence sample:** `Data/Sequence/DA_SequenceSamples`.

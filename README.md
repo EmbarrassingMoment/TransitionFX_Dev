@@ -61,7 +61,7 @@ The manager runs as a **GameInstance Subsystem**, persisting state across level 
 A ready-to-use sample project is available on the [Releases page](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases).
 It includes the full plugin source and two sample levels:
 
-*   **`L_ShowCase`:** Plays 49 presets: 33 of the 34 built-in effects (plus `DA_FadeToBlack`) and the 15 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
+*   **`L_ShowCase`:** Plays 55 presets: 33 of the 34 built-in effects (plus `DA_FadeToBlack`) and the 21 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
 *   **`L_WidgetLayerSample`:** Covers half the screen with an opaque UMG panel so you can compare widget-layer presets with their PostProcess counterparts. See [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) (Japanese).
 
 ▶ [Watch the sample video on YouTube](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
@@ -311,6 +311,12 @@ The PostProcess path cannot cover UMG/Slate widgets drawn above the viewport. Fo
 | Polka Dots | `DA_Widget_PolkaDots` | `MI_Widget_PolkaDots` |
 | Random Tiles | `DA_Widget_RandomTiles` | `MI_Widget_RandomTiles` |
 | Hexagon | `DA_Widget_Hexagon` | `MI_Widget_Hexagon` |
+| Box | `DA_Widget_Box` | `MI_Widget_Box` |
+| Split | `DA_Widget_Split` | `MI_Widget_Split` |
+| Fan | `DA_Widget_Fan` | `MI_Widget_Fan` |
+| Tiles | `DA_Widget_Tiles` | `MI_Widget_Tiles` |
+| Cross Wipe | `DA_Widget_CrossWipe` | `MI_Widget_CrossWipe` |
+| TV Switch Off | `DA_Widget_TVSwitchOff` | `MI_Widget_TVSwitchOff` |
 
 *   **Widget ZOrder:** Presets expose `WidgetZOrder` (default `10000`). Raise it if your own widgets use a higher Z-order.
 *   **Not available on the widget layer:** **Pixelate** and **Slice**. Pixelate resamples the scene, which an overlay cannot reproduce. Slice's material blends the scene in the reverse order from the other effects, which the widget-layer conversion does not support. Widget-layer variants of the remaining effects are planned for future releases.

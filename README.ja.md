@@ -72,7 +72,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 
 すぐに試せるサンプルプロジェクトを [Releases ページ](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases) から入手できます。プラグインのソース一式と、次の 2 つのサンプルレベルが含まれています。
 
-*   **`L_ShowCase`:** 49 種のプリセットを再生できます。34 種の組み込みエフェクトのうち 33 種（+ `DA_FadeToBlack`）と、ウィジェットレイヤー版（`DA_Widget_*`）プリセット 15 種です。詳しくは [ShowCase Level](docs/SHOWCASE_LEVEL.md) を参照してください。
+*   **`L_ShowCase`:** 55 種のプリセットを再生できます。34 種の組み込みエフェクトのうち 33 種（+ `DA_FadeToBlack`）と、ウィジェットレイヤー版（`DA_Widget_*`）プリセット 21 種です。詳しくは [ShowCase Level](docs/SHOWCASE_LEVEL.md) を参照してください。
 *   **`L_WidgetLayerSample`:** 画面の半分を不透明な UMG パネルで覆い、ウィジェットレイヤー版プリセットと PostProcess 版を比較できます。詳しくは [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) を参照してください。
 
 ▶ [YouTube でサンプル動画を見る](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
@@ -322,6 +322,12 @@ PostProcess 経路ではビューポートの上に描画される UMG/Slate ウ
 | Polka Dots | `DA_Widget_PolkaDots` | `MI_Widget_PolkaDots` |
 | Random Tiles | `DA_Widget_RandomTiles` | `MI_Widget_RandomTiles` |
 | Hexagon | `DA_Widget_Hexagon` | `MI_Widget_Hexagon` |
+| Box | `DA_Widget_Box` | `MI_Widget_Box` |
+| Split | `DA_Widget_Split` | `MI_Widget_Split` |
+| Fan | `DA_Widget_Fan` | `MI_Widget_Fan` |
+| Tiles | `DA_Widget_Tiles` | `MI_Widget_Tiles` |
+| Cross Wipe | `DA_Widget_CrossWipe` | `MI_Widget_CrossWipe` |
+| TV Switch Off | `DA_Widget_TVSwitchOff` | `MI_Widget_TVSwitchOff` |
 
 *   **Widget ZOrder:** プリセットの `WidgetZOrder`（既定 `10000`）で重ね順を指定できます。自作ウィジェットがこれより大きい Z-order を使う場合は値を上げてください。
 *   **ウィジェットレイヤーで利用できないエフェクト:** **Pixelate** と **Slice**。Pixelate はシーンを再サンプリングするため、オーバーレイでは再現できません。Slice のマテリアルは他のエフェクトとシーンの合成順が逆で、ウィジェットレイヤーへの変換が対応していません。それ以外のエフェクトのウィジェットレイヤー版は今後のリリースで追加予定です。
