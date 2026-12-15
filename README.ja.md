@@ -72,7 +72,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 
 すぐに試せるサンプルプロジェクトを [Releases ページ](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases) から入手できます。プラグインのソース一式と、次の 2 つのサンプルレベルが含まれています。
 
-*   **`L_ShowCase`:** 55 種のプリセットを再生できます。34 種の組み込みエフェクトのうち 33 種（+ `DA_FadeToBlack`）と、ウィジェットレイヤー版（`DA_Widget_*`）プリセット 21 種です。詳しくは [ShowCase Level](docs/SHOWCASE_LEVEL.md) を参照してください。
+*   **`L_ShowCase`:** 58 種のプリセットを再生できます。37 種の組み込みエフェクトのうち 36 種（+ `DA_FadeToBlack`）と、ウィジェットレイヤー版（`DA_Widget_*`）プリセット 21 種です。詳しくは [ShowCase Level](docs/SHOWCASE_LEVEL.md) を参照してください。
 *   **`L_WidgetLayerSample`:** 画面の半分を不透明な UMG パネルで覆い、ウィジェットレイヤー版プリセットと PostProcess 版を比較できます。詳しくは [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) を参照してください。
 
 ▶ [YouTube でサンプル動画を見る](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
@@ -267,6 +267,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Fade** | 標準的な不透明度のフェード。シンプルで軽量です。 | ![Fade](docs/images/effect_fade.webp) |
 | **Iris** | 中央に向かって閉じるクラシックな円形ワイプ。アスペクト比補正済み。 | ![Iris](docs/images/effect_iris.webp) |
 | **Flower Iris** | 丸い花びらを持つ花形のアイリスワイプ。花びらの数や形状（鋭さ）を調整可能。 | ![Flower Iris](docs/images/effect_flower_iris.webp) |
+| **Heart Iris** | ハート形のアイリスが中央へ閉じ、途中で一度ドクンと脈打つトランジション。脈打つ強さを調整可能（0 で普通のアイリス）。 | ![Heart Iris](docs/images/effect_heart_iris.webp) |
 | **Diamond** | 中央に向かって閉じるダイヤモンド型のワイプ。レトロなスタイル。 | ![Diamond](docs/images/effect_diamond.webp) |
 | **Diamond Band Wipe** | 画面中央からひし形の帯（バンド）が拡大しながら割れ、元のシーンをスタイリッシュに表示するユニークなトランジション。 | ![Diamond Band](docs/images/effect_diamond_wipe.webp) |
 | **Box** | 中央から拡大するシンプルな正方形。基本的な幾何学的トランジション。 | ![Box](docs/images/effect_box.webp) |
@@ -287,6 +288,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Blinds** | スタイリッシュなストライプ/ベネチアンブラインド効果。ストライプが拡大・結合して画面を覆います。 | ![Blinds](docs/images/effect_blinds.webp) |
 | **Slice** | 画面が短冊（ストリップ）状に分割され、交互に反対方向へスライドしながら画面外へ抜けていくトランジション。分割数、方向、エッジの柔らかさ、タイミングのずれを調整可能。 | ![Slice](docs/images/effect_slice.webp) |
 | **Stripe Cascade** | 画面がストライプ状に分割され、1本ずつ遅延を伴って順番にワイプが流れていくトランジション。分割数、方向（4方向）、ストライプ間の遅延、エッジの柔らかさを調整可能。 | ![Stripe Cascade](docs/images/effect_stripe_cascade.webp) |
+| **Chevron** | 「>」形の矢印の帯が連なって画面を横切り、各帯が後ろ側から塗られていくトランジション。帯の幅、矢印の傾き、ずれ、方向（Angle）を調整可能。 | ![Chevron](docs/images/effect_chevron.webp) |
 | **Spiral** | 中央に渦巻く催眠的なスパイラル効果。回転スピンと開始角度を調整可能。 | ![Spiral](docs/images/effect_spiral.webp) |
 | **Random Tiles** | プロシージャルノイズを使用して、グリッドタイルがランダムな順序で現れる確率的なトランジション。 | ![Random Tiles](docs/images/effect_random_tiles.webp) |
 | **Dissolve** | プロシージャルノイズを使用し、画面が霧や砂のように溶けていく王道のトランジション。最小限のマージン設定によりリニアなアニメーションを実現。 | ![Dissolve](docs/images/effect_dissolve.webp) |
@@ -298,6 +300,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Triangle** | 鋭利な三角形（ポリゴン）が画面中央から波紋のように縮小して消えていくスタイリッシュなワイプ。 | ![Triangle](docs/images/effect_triangle.webp) |
 | **Checkerboard** | 画面をチェッカーボード（市松模様）パターンで分割し、各タイルが拡大して画面を覆います。クラシックなレトロ風。 | ![Checkerboard](docs/images/effect_checkerboard.webp) |
 | **Pixelate** | 画面の解像度を徐々に下げていくピクセル化エフェクト。フェードアウトまでモザイクが進行します。 | — |
+| **Swirl** | 画面がねじれながら渦へ吸い込まれ、中央に暗い穴が広がるトランジション。ねじれ、ズーム（Dive）、穴の大きさ、フェードの開始を調整可能。シーンを歪める効果のため PostProcess 専用。 | ![Swirl](docs/images/effect_swirl.webp) |
 
 > **Texture Mask（テクスチャマスク）のヒント:**
 > マスクテクスチャをインポートする際は、正確な値を読み取るために **sRGB** のチェックを外し（sRGBオフ）、Compression Settings（圧縮設定）を **Masks (no sRGB)** または **Grayscale** に設定してください。
@@ -330,7 +333,7 @@ PostProcess 経路ではビューポートの上に描画される UMG/Slate ウ
 | TV Switch Off | `DA_Widget_TVSwitchOff` | `MI_Widget_TVSwitchOff` |
 
 *   **Widget ZOrder:** プリセットの `WidgetZOrder`（既定 `10000`）で重ね順を指定できます。自作ウィジェットがこれより大きい Z-order を使う場合は値を上げてください。
-*   **ウィジェットレイヤーで利用できないエフェクト:** **Pixelate** と **Slice**。Pixelate はシーンを再サンプリングするため、オーバーレイでは再現できません。Slice のマテリアルは他のエフェクトとシーンの合成順が逆で、ウィジェットレイヤーへの変換が対応していません。それ以外のエフェクトのウィジェットレイヤー版は今後のリリースで追加予定です。
+*   **ウィジェットレイヤーで利用できないエフェクト:** **Pixelate**、**Swirl**、**Slice**。Pixelate と Swirl はシーンを再サンプリングするため、オーバーレイでは再現できません。Slice のマテリアルは他のエフェクトとシーンの合成順が逆で、ウィジェットレイヤーへの変換が対応していません。それ以外のエフェクトのウィジェットレイヤー版は今後のリリースで追加予定です。
 *   **Transition Preview Panel では表示されません:** エディタのプレビューツールは PostProcess ボリューム経由で描画し、`MI_Transition_*` のみを一覧するため、`MI_Widget_*` はプレビューできません。ウィジェットレイヤー版プリセットの確認は PIE（`L_ShowCase` または `L_WidgetLayerSample`）で行ってください。
 *   ウィジェットレイヤー版のマテリアルは `Materials/Widget/` にあり、SDF ロジックと `Progress` / `Invert` / `FadeColor` パラメータは PostProcess 版と共通です。
 *   **違いを確認する:** サンプルプロジェクトの `L_WidgetLayerSample` レベルは画面右半分に不透明な UMG パネルを置き、各 `DA_Widget_*` プリセットと PostProcess 版を並べて再生できます。詳しくは [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) を参照してください。
@@ -444,7 +447,7 @@ MaxPoolSizePerEffectClass=3
 
 予定している機能と優先度、提供済みの項目は [ロードマップ](docs/ROADMAP_JP.md) にまとめています。現在の優先度 High の項目は次のとおりです。
 
-*   **残りのエフェクトのウィジェットレイヤー版**（Pixelate と Slice を除く）
+*   **残りのエフェクトのウィジェットレイヤー版**（Pixelate、Swirl、Slice を除く）
 *   **エディタでのプリセットバリデーション**
 *   **マテリアルパラメータリファレンス**
 

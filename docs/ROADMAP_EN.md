@@ -10,7 +10,7 @@
 - [ ] New transition effects are planned — specific effects are to be determined based on user feedback and creative exploration
 
 ### Feature Extensions
-- [ ] **Widget-Layer Variants for the Remaining Effects** `High` — Extend `WidgetTransitionEffect` support beyond the 20 effects shipped so far (8 in v1.5.0, 6 more in v1.6.0, and Box, Split, Fan, Tiles, Cross Wipe and TV Switch Off in the next release). Pixelate and Slice are excluded because their materials cannot be reproduced on the widget layer
+- [ ] **Widget-Layer Variants for the Remaining Effects** `High` — Extend `WidgetTransitionEffect` support beyond the 20 effects shipped so far (8 in v1.5.0, 6 more in v1.6.0, and Box, Split, Fan, Tiles, Cross Wipe and TV Switch Off in the next release). Pixelate, Swirl and Slice are excluded because their materials cannot be reproduced on the widget layer
 - [ ] **Origin Point Override** `Medium` — Allow center-based transitions (Iris, Diamond, Tiles, etc.) to expand from a custom screen-space coordinate
 - [ ] **Simultaneous Transitions** `Low` — Support for layering multiple independent transitions with a multi-slot manager
 
