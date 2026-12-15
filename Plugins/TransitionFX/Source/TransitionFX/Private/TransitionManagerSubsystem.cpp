@@ -2,6 +2,7 @@
 
 #include "TransitionManagerSubsystem.h"
 #include "TransitionFXConfig.h"
+#include "TransitionFXEasing.h"
 #include "TransitionFXSettings.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -16,7 +17,7 @@
 #include "Curves/CurveFloat.h"
 #include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
-#include "TransitionBlueprintLibrary.h"
+#include "PostProcessTransitionEffect.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TransitionFX.h"
 
@@ -47,6 +48,49 @@ UTransitionPreset* UTransitionManagerSubsystem::GetDefaultFadePreset()
 		DefaultFadePreset = LoadObject<UTransitionPreset>(nullptr, TransitionFXConfig::DefaultFadePresetPath);
 	}
 	return DefaultFadePreset;
+}
+
+/**
+ * Plays a black fade with DA_FadeToBlack's effect class and material and default preset settings,
+ * through one transient preset that is reused across calls.
+ */
+void UTransitionManagerSubsystem::PlayQuickFade(float Duration, ETransitionMode Mode)
+{
+	if (!QuickFadePreset)
+	{
+		QuickFadePreset = NewObject<UTransitionPreset>(this);
+	}
+
+	// Resolve the effect and material until a material is found (a missing material is looked up
+	// again on the next call).
+	if (!QuickFadePreset->TransitionMaterial)
+	{
+		if (UTransitionPreset* FadeData = GetDefaultFadePreset())
+		{
+			QuickFadePreset->EffectClass = FadeData->EffectClass;
+			QuickFadePreset->TransitionMaterial = FadeData->TransitionMaterial;
+		}
+		else
+		{
+			// Fallback to manual setup if DataAsset is missing
+			QuickFadePreset->EffectClass = UPostProcessTransitionEffect::StaticClass();
+			QuickFadePreset->TransitionMaterial = LoadObject<UMaterialInterface>(nullptr, TransitionFXConfig::FallbackFadeMaterialPath);
+
+			if (!QuickFadePreset->TransitionMaterial)
+			{
+				UE_LOG(LogTransitionFX, Warning, TEXT("QuickFade: Could not find DA_FadeToBlack or M_Transition_Fade. Transition may not be visible."));
+			}
+		}
+	}
+
+	// Writing the duration into the shared preset is safe: CurrentPreset points at it only while a
+	// Quick Fade plays (or covers the screen), and the StartTransition below replaces that transition.
+	QuickFadePreset->DefaultDuration = Duration;
+
+	FTransitionParameters Params;
+	Params.VectorParams.Add(TransitionFXConfig::ColorParamName, FLinearColor::Black);
+
+	StartTransition(QuickFadePreset, Mode, 1.0f, false, false, Params);
 }
 
 /** Unregisters console commands, removes delegates, and empties the effect pool. */
@@ -98,7 +142,7 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 	CurrentProgress = FMath::Clamp(CurrentProgress, 0.0f, 1.0f);
 	float RawProgress = CurrentProgress;
 
-	float EasedProgress = UTransitionBlueprintLibrary::ApplyEasing(RawProgress, CurrentPreset->EasingType, CurrentPreset->ProgressCurve);
+	float EasedProgress = TransitionFXEasing::Apply(RawProgress, CurrentPreset->EasingType, CurrentPreset->ProgressCurve);
 
 	if (CurrentEffect)
 	{
@@ -446,21 +490,86 @@ void UTransitionManagerSubsystem::StopAndClearAudio()
 	}
 }
 
+/** Plays the preset's one-shot transition sound, if it has one. */
+void UTransitionManagerSubsystem::PlayTransitionSound(UTransitionPreset* Preset)
+{
+	if (!Preset->TransitionSound)
+	{
+		return;
+	}
+
+	CurrentAudioComponent = UGameplayStatics::SpawnSound2D(
+		this,
+		Preset->TransitionSound,
+		Preset->SoundVolume,
+		Preset->SoundPitch
+	);
+
+	if (!CurrentAudioComponent)
+	{
+		UE_LOG(LogTransitionFX, Warning, TEXT("TransitionFX: Failed to spawn transition sound for Preset '%s'."), *Preset->GetName());
+	}
+}
+
+/** Takes an effect from the pool (reusing an instance avoids allocation and GC pressure), or creates one. */
+TScriptInterface<ITransitionEffect> UTransitionManagerSubsystem::AcquireEffect(UClass* EffectClass)
+{
+	UObject* EffectObj = nullptr;
+
+	FTransitionEffectPool& Pool = EffectPool.FindOrAdd(EffectClass);
+	if (Pool.Effects.Num() > 0)
+	{
+		EffectObj = Pool.Effects.Pop();
+	}
+
+	if (!EffectObj)
+	{
+		EffectObj = NewObject<UObject>(this, EffectClass);
+	}
+
+	if (!EffectObj || !EffectObj->Implements<UTransitionEffect>())
+	{
+		UE_LOG(LogTransitionFX, Error, TEXT("Failed to create or retrieve transition effect instance."));
+		return TScriptInterface<ITransitionEffect>();
+	}
+
+	return TScriptInterface<ITransitionEffect>(EffectObj);
+}
+
+/** Initializes the effect for the current transition. Reverse starts at full coverage. */
+void UTransitionManagerSubsystem::SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params)
+{
+	Effect->Initialize(World, Preset);
+	Effect->SetInvert(bInvert);
+	Effect->SetParameters(Params);
+
+	if (CurrentMode == ETransitionMode::Reverse)
+	{
+		Effect->UpdateProgress(1.0f);
+	}
+}
+
+/** Cleans up the effect and returns it to the pool. */
+void UTransitionManagerSubsystem::ReleaseEffect(const TScriptInterface<ITransitionEffect>& Effect)
+{
+	if (!Effect)
+	{
+		return;
+	}
+
+	Effect->Cleanup();
+
+	if (UObject* EffectObj = Effect.GetObject())
+	{
+		ReturnEffectToPool(EffectObj);
+	}
+}
+
 /** Cleans up the current effect, returns it to the pool, and clears the reference. */
 void UTransitionManagerSubsystem::CleanupAndPoolCurrentEffect()
 {
-	if (CurrentEffect)
-	{
-		CurrentEffect->Cleanup();
-
-		// Return to pool
-		if (UObject* EffectObj = CurrentEffect.GetObject())
-		{
-			ReturnEffectToPool(EffectObj);
-		}
-
-		CurrentEffect = nullptr;
-	}
+	ReleaseEffect(CurrentEffect);
+	CurrentEffect = nullptr;
 }
 
 /** Returns the cached player controller, refreshing the cache from PlayerIndex 0 if stale. */
@@ -585,9 +694,6 @@ void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETr
 	// background between steps.
 	const bool bHotSwap = bIsDispatchingSequenceStep && bIsTransitionActive && CurrentEffect;
 
-	// Effect object pending cleanup once the new effect is in place (hot-swap only).
-	TScriptInterface<ITransitionEffect> PendingOldEffect;
-
 	if (bHotSwap)
 	{
 		// Audio switches immediately; visual continuity is what matters.
@@ -634,99 +740,41 @@ void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETr
 		ThresholdFired[i] = false;
 	}
 
-	// Play Sound
-	if (Preset->TransitionSound)
-	{
-		CurrentAudioComponent = UGameplayStatics::SpawnSound2D(
-			this,
-			Preset->TransitionSound,
-			Preset->SoundVolume,
-			Preset->SoundPitch
-		);
-
-		if (!CurrentAudioComponent)
-		{
-			UE_LOG(LogTransitionFX, Warning, TEXT("TransitionFX: Failed to spawn transition sound for Preset '%s'."), *Preset->GetName());
-		}
-	}
+	PlayTransitionSound(Preset);
 
 	// Create Effect
-	if (Preset->EffectClass)
+	UWorld* World = GetWorld();
+	if (Preset->EffectClass && World)
 	{
-		UWorld* World = GetWorld();
-		if (World)
+		// In the hot-swap path, prefer reusing the existing instance when its class
+		// matches. Re-running Initialize swaps the DynamicMaterial on the already-spawned
+		// PostProcessVolume, producing a seamless frame-to-frame handoff.
+		const bool bCanReuseExistingEffect = bHotSwap
+			&& CurrentEffect
+			&& CurrentEffect.GetObject()
+			&& CurrentEffect.GetObject()->GetClass() == Preset->EffectClass;
+
+		if (bCanReuseExistingEffect)
 		{
-			// In the hot-swap path, prefer reusing the existing instance when its class
-			// matches. Re-running Initialize swaps the DynamicMaterial on the already-spawned
-			// PostProcessVolume, producing a seamless frame-to-frame handoff.
-			const bool bCanReuseExistingEffect = bHotSwap
-				&& CurrentEffect
-				&& CurrentEffect.GetObject()
-				&& CurrentEffect.GetObject()->GetClass() == Preset->EffectClass;
+			SetupEffect(CurrentEffect, World, Preset, bInvert, OverrideParams);
+		}
+		else
+		{
+			// Hot-swap with differing classes: hold on to the old effect until the new
+			// one is fully initialized, then tear down the old one so both rendered
+			// simultaneously for a single frame rather than leaving a gap.
+			const TScriptInterface<ITransitionEffect> PendingOldEffect = bHotSwap ? CurrentEffect : TScriptInterface<ITransitionEffect>();
 
-			if (bCanReuseExistingEffect)
+			CurrentEffect = AcquireEffect(Preset->EffectClass);
+			if (CurrentEffect)
 			{
-				CurrentEffect->Initialize(World, Preset);
-				CurrentEffect->SetInvert(bInvert);
-				CurrentEffect->SetParameters(OverrideParams);
-
-				if (CurrentMode == ETransitionMode::Reverse)
-				{
-					CurrentEffect->UpdateProgress(1.0f);
-				}
+				SetupEffect(CurrentEffect, World, Preset, bInvert, OverrideParams);
 			}
-			else
+
+			// New effect is in place; safe to dispose of the previous one.
+			if (PendingOldEffect)
 			{
-				// Hot-swap with differing classes: hold on to the old effect until the new
-				// one is fully initialized, then tear down the old one so both rendered
-				// simultaneously for a single frame rather than leaving a gap.
-				if (bHotSwap)
-				{
-					PendingOldEffect = CurrentEffect;
-					CurrentEffect = nullptr;
-				}
-
-				UObject* EffectObj = nullptr;
-
-				// Check Pool (Reuse existing instance to avoid allocation and reduce GC pressure)
-				FTransitionEffectPool& Pool = EffectPool.FindOrAdd(Preset->EffectClass);
-				if (Pool.Effects.Num() > 0)
-				{
-					EffectObj = Pool.Effects.Pop();
-				}
-
-				// Create New if not found
-				if (!EffectObj)
-				{
-					EffectObj = NewObject<UObject>(this, Preset->EffectClass);
-				}
-
-				if (EffectObj && EffectObj->Implements<UTransitionEffect>())
-				{
-					CurrentEffect = EffectObj;
-					CurrentEffect->Initialize(World, Preset);
-					CurrentEffect->SetInvert(bInvert);
-					CurrentEffect->SetParameters(OverrideParams);
-
-					if (CurrentMode == ETransitionMode::Reverse)
-					{
-						CurrentEffect->UpdateProgress(1.0f);
-					}
-				}
-				else
-				{
-					UE_LOG(LogTransitionFX, Error, TEXT("Failed to create or retrieve transition effect instance."));
-				}
-
-				// New effect is in place; safe to dispose of the previous one.
-				if (PendingOldEffect)
-				{
-					PendingOldEffect->Cleanup();
-					if (UObject* OldEffectObj = PendingOldEffect.GetObject())
-					{
-						ReturnEffectToPool(OldEffectObj);
-					}
-				}
+				ReleaseEffect(PendingOldEffect);
 			}
 		}
 	}
@@ -799,7 +847,7 @@ void UTransitionManagerSubsystem::InvertTransition(bool bAutoComplete)
 		// Apply the restart progress right away. Otherwise, when called after this frame's
 		// Tick (e.g. from an OnTransitionCompleted handler), the flipped mask would render
 		// for one frame at the old progress (1.0) and briefly expose the scene.
-		CurrentEffect->UpdateProgress(UTransitionBlueprintLibrary::ApplyEasing(0.0f, CurrentPreset->EasingType, CurrentPreset->ProgressCurve));
+		CurrentEffect->UpdateProgress(TransitionFXEasing::Apply(0.0f, CurrentPreset->EasingType, CurrentPreset->ProgressCurve));
 	}
 
 	// Reactivate transition in forward mode with inverted mask

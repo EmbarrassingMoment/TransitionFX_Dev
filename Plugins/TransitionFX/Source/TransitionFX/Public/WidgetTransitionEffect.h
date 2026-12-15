@@ -35,7 +35,7 @@ public:
 	/** Updates the material's Progress parameter. */
 	virtual void UpdateProgress(float Progress) override;
 
-	/** Removes the overlay widget from the viewport and clears the dynamic material reference. */
+	/** Removes the overlay widget from the viewport. The widget and dynamic material are kept for reuse by the next Initialize. */
 	virtual void Cleanup() override;
 
 	/** Sets the material's Invert parameter (1.0 for inverted, 0.0 for normal). */

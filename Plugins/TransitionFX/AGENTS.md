@@ -170,7 +170,7 @@ MaxPoolSizePerEffectClass=3   ; pooled effect instances per class, 0 disables po
 
 ## Custom effects (C++ only)
 
-Implement `ITransitionEffect` (`Initialize`, `UpdateProgress`, `Cleanup`, `SetInvert`, `SetParameters`) on a `UObject` subclass and set it as the preset's `EffectClass`. Reference implementations: `Source/TransitionFX/Public/PostProcessTransitionEffect.h` and `WidgetTransitionEffect.h`. Shared parameter application lives in `TransitionFXMaterialUtils.h`. Material parameter name constants are in `TransitionFXConfig.h`.
+Implement `ITransitionEffect` (`Initialize`, `UpdateProgress`, `Cleanup`, `SetInvert`, `SetParameters`) on a `UObject` subclass and set it as the preset's `EffectClass`. Reference implementations: `Source/TransitionFX/Public/PostProcessTransitionEffect.h` and `WidgetTransitionEffect.h`. Shared material helpers live in `TransitionFXMaterialUtils.h` (`AcquireTransitionMID` creates or reuses the dynamic material and rejects materials without `Progress`; `SetInvert`; `ApplyParameters` for overrides). Material parameter name constants are in `TransitionFXConfig.h`.
 
 ## Editor tools
 

@@ -27,12 +27,10 @@ public class TransitionFXEditor : ModuleRules
                 "Slate",
                 "SlateCore",
                 "UnrealEd",
-                "InputCore",
+                "InputCore",     // EKeys, used by the Slate list / combo box templates the preview panel instantiates
                 "RenderCore",
-                "RHI",
                 "ToolMenus",
                 "EditorFramework",
-                "Projects",
                 "DesktopPlatform",
                 "AssetTools",
                 "AssetRegistry",
