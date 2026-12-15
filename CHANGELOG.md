@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.8.0] - 2026-12-15
 
 ### Added
 
@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Plugin version bumped to **1.8.0** (`TransitionFX.uplugin` `VersionName`); README (EN/JA) version badge updated to match.
 - Effects keep their dynamic material instance while they wait in the effect pool, so a transition with the same material as the pooled effect's last one reuses it (its parameter overrides are cleared) instead of creating a new one. The PostProcess volume is still destroyed in `Cleanup`, because the subsystem drops effects that do not fit in the pool (or all of them with `MaxPoolSizePerEffectClass=0`) and a kept volume would stay behind in the world. C++ subclasses of the built-in effects: `DynamicMaterial` is no longer null after `Cleanup`. `UPostProcessTransitionEffect` creates its material with the effect as Outer, like `UWidgetTransitionEffect` (before, it was created in the transient package).
 - *Quick Fade To Black* / *Quick Fade From Black* reuse one transient preset instead of creating a `UTransitionPreset` on every call. The fade itself is unchanged.
 - C++: `ETransitionMode` is declared in `TransitionFXTypes.h` (it was in `TransitionManagerSubsystem.h`, which still provides it). `TransitionSequence.h` no longer includes `TransitionManagerSubsystem.h`; code that used the subsystem through that include must include `TransitionManagerSubsystem.h` itself.
