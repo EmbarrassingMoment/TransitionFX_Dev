@@ -130,9 +130,10 @@ class Graph:
     def sparam(self, name, default, x, y):
         return self.expr(E.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=default)
 
-    def decl(self, name, src, x, y, color):
+    def decl(self, name, src, x, y, color, out=""):
+        """src の出力 out (既定 = 最初の出力) を名前付きで宣言する。"""
         d = self.expr(E.MaterialExpressionNamedRerouteDeclaration, x, y, name=name, node_color=color)
-        self.connect(src, "", d, "")
+        self.connect(src, out, d, "")
         self.decl_map[name] = d
         self.use_counts.setdefault(name, 0)
         return d
@@ -147,24 +148,37 @@ class Graph:
         self.comments.append(dmt.create_comment_in_material(self.mat, text, x, y, w, h, color) is not None)
 
     # ---- 全マスター共通の座標と最終段 ----
-    def screen_coords(self, x, y):
-        """p (アスペクト補正座標) / maxR (中心→角の距離) / px (p 単位の 1px) を宣言する。"""
+    def screen_coords(self, x, y, aspect=False, maxr=True):
+        """p (アスペクト補正座標) / maxR (中心→角の距離) / px (p 単位の 1px) を宣言する。
+        aspect=True なら画面の幅 / 高さも aspect として宣言する (p から TexCoord に戻すときや画面の外形に使う)。
+        maxr=False なら maxR を宣言しない (使わない宣言は verify_and_save が失敗にするため)。"""
         tc = self.expr(E.MaterialExpressionTextureCoordinate, x, y)
-        self.decl("p", self.call(fn_aspect, x + 200, y, TexCoord=tc), x + 500, y, C_UV)
-        self.decl("maxR", self.call(fn_maxr, x + 200, y + 180), x + 500, y + 180, C_UV)
+        aspect_call = self.call(fn_aspect, x + 200, y, TexCoord=tc)
+        self.decl("p", aspect_call, x + 500, y, C_UV)
+        if aspect:
+            self.decl("aspect", aspect_call, x + 500, y - 120, C_UV, out="AspectRatio")
+        if maxr:
+            self.decl("maxR", self.call(fn_maxr, x + 200, y + 180), x + 500, y + 180, C_UV)
         p_y = self.channel(x + 900, y + 90, self.use("p", x + 750, y + 90), "g")
         ddy = self.unary(E.MaterialExpressionDDY, x + 1050, y + 90, p_y)
         self.decl("px", self.unary(E.MaterialExpressionAbs, x + 1200, y + 90, ddy), x + 1350, y + 90, C_UV)
         self.comment("p = aspect-corrected centred coords (height = 1) / maxR = centre-to-corner distance / "
                      "px = |ddy(p.y)| = one pixel in p units", x - 70, y - 100, 1700, 420, C_UV)
 
-    def finish(self, mask, x, y):
-        """alpha = ApplyInvert(mask, Invert) → EmissiveColor = lerp(scene.rgb, FadeColor, alpha)。"""
+    def finish(self, mask, x, y, scene_uv=None):
+        """alpha = ApplyInvert(mask, Invert) → EmissiveColor = lerp(scene.rgb, FadeColor, alpha)。
+
+        scene_uv: シーンを変形するエフェクト (Swirl など、Pixelate と同じ扱い) で SceneTexture の UVs に繋ぐ
+        TexCoord 空間 (0..1) の座標。None なら未接続 (= そのピクセルのシーン)。UVs を繋いだマスターは
+        build_widget_material.py がウィジェットレイヤー非対応として断る。
+        """
         inv_p = self.sparam("Invert", 0.0, x, y + 120)
         inv_call = self.call(fn_inv, x + 200, y, Mask=mask, Invert=inv_p)
         self.decl("alpha", inv_call, x + 450, y, C_FX)
         st = self.expr(E.MaterialExpressionSceneTexture, x + 200, y - 500,
                        scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+        if scene_uv is not None:
+            self.connect(scene_uv, "", st, "UVs")
         self.decl("col", self.channel(x + 450, y - 500, st, "rgb"), x + 600, y - 500, C_CL)
         fade_p = self.expr(E.MaterialExpressionVectorParameter, x + 600, y - 330, parameter_name="FadeColor",
                            default_value=unreal.LinearColor(0.0, 0.0, 0.0, 1.0))

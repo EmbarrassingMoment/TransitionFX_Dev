@@ -10,7 +10,7 @@
 - [ ] 新しいトランジションエフェクトを追加予定 — 具体的なエフェクトはユーザーフィードバックやクリエイティブな検討を踏まえて決定
 
 ### 機能拡張
-- [ ] **残りのエフェクトのウィジェットレイヤー版** `High` — これまでに提供した 14 エフェクト（v1.5.0 で 8、v1.6.0 で 6）以外にも `WidgetTransitionEffect` 対応を広げる。Pixelate と Slice はマテリアルの構造上ウィジェットレイヤーで再現できないため対象外
+- [ ] **残りのエフェクトのウィジェットレイヤー版** `High` — これまでに提供した 20 エフェクト（v1.5.0 で 8、v1.6.0 で 6、v1.8.0 で 6）以外にも `WidgetTransitionEffect` 対応を広げる。Pixelate、Swirl、Slice はマテリアルの構造上ウィジェットレイヤーで再現できないため対象外
 - [ ] **原点オーバーライド** `Medium` — Iris、Diamond、Tiles などの中心ベースのトランジションを、任意のスクリーン座標から展開できるようにする
 - [ ] **複数トランジションの同時再生** `Low` — マルチスロットマネージャーによる複数の独立したトランジションのレイヤリングをサポート
 
@@ -34,8 +34,10 @@
 | :--- | :--- |
 | **UMG ウィジェットレイヤートランジション** — UMG/Slate UI ごと覆えるフルスクリーン Slate オーバーレイの描画経路（`WidgetTransitionEffect`）。8 エフェクトで提供 | v1.5.0 |
 | **ウィジェットレイヤー版 第 2 弾** — Diamond、Sliding Doors、Corner Wipe、Polka Dots、Random Tiles、Hexagon（合計 14 エフェクト） | v1.6.0 |
+| **ウィジェットレイヤー版 第 3 弾** — Box、Split、Fan、Tiles、Cross Wipe、TV Switch Off（合計 20 エフェクト） | v1.8.0 |
 | **エディタでのプリセットバリデーション** — `TransitionPreset` / `TransitionSequence` が `IsDataValid` を実装し、**Validate Assets** でマテリアル・エフェクトクラス・`Progress` パラメータの欠落やエフェクトクラスが描画できないマテリアルドメインを報告 | v1.7.0 |
 | **新エフェクト: Ripple Rings、Orbit Rings、Spiral Tiles** — PostProcess エフェクト 3 種（組み込みエフェクトは合計 33 種） | v1.7.0 |
+| **新エフェクト: Equalizer、Heart Iris、Chevron、Swirl** — PostProcess エフェクト 4 種。Swirl は Pixelate に続く、画面を歪ませるエフェクト（組み込みエフェクトは合計 37 種） | v1.8.0 |
 | **Linux 対応** — 両モジュールを Linux（Vulkan）向けにもビルド。パッケージ化した Linux ビルドで全同梱プリセットの再生を確認。Win64 より検証は少なく、Linux 上のエディタは未検証 | v1.7.0 |
 | **プールサイズの設定** — エフェクトプールの上限を **プロジェクト設定 > プラグイン > TransitionFX** の `MaxPoolSizePerEffectClass` で公開 | v1.4.0 |
 | **プリセットごとのトランジションカラー** — プリセットの `bOverrideTransitionColor` / `TransitionColor` で、呼び出し側のオーバーライドなしにフェード先の色（白など）を指定 | v1.3.0 |

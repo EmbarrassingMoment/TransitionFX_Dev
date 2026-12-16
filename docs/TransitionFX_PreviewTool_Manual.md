@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The TransitionFX Preview Tool is a tool for directly previewing the 33 types of SDF-based screen transitions included in the TransitionFX plugin within the editor.
+The TransitionFX Preview Tool is a tool for directly previewing the 37 types of SDF-based screen transitions included in the TransitionFX plugin within the editor.
 
 - **No PIE (Play In Editor) required** -- You can instantly check effects within the editor.
 - **Ideal for capturing GIFs** -- Designed to be used with external capture tools like ScreenToGif with a fixed-size viewport.
@@ -148,7 +148,7 @@ The material (or its parent material) must have the following **Scalar Parameter
 
 ### 5.4 Reference List of Existing Materials
 
-The plugin includes the following 33 transition types. Use them as a reference when creating new ones.
+The plugin includes the following 37 transition types. Use them as a reference when creating new ones.
 
 | Effect Name | Material Instance |
 |---|---|
@@ -156,14 +156,17 @@ The plugin includes the following 33 transition types. Use them as a reference w
 | Box | `MI_Transition_Box` |
 | BoxRoll | `MI_Transition_BoxRoll` |
 | Checkerboard | `MI_Transition_Checkerboard` |
+| Chevron | `MI_Transition_Chevron` |
 | CornerWipe | `MI_Transition_CornerWipe` |
 | CrossWipe | `MI_Transition_CrossWipe` |
 | Diamond | `MI_Transition_Diamond` |
 | DiamondWipe | `MI_Transition_DiamondWipe` |
 | Dissolve | `MI_Transition_Dissolve` |
+| Equalizer | `MI_Transition_Equalizer` |
 | Fade | `MI_Transition_Fade` |
 | Fan | `MI_Transition_Fan` |
 | FlowerIris | `MI_Transition_FlowerIris` |
+| HeartIris | `MI_Transition_HeartIris` |
 | Hexagon | `MI_Transition_Hexagon` |
 | Iris | `MI_Transition_Iris` |
 | LinearWipe | `MI_Transition_LinearWipe` |
@@ -179,6 +182,7 @@ The plugin includes the following 33 transition types. Use them as a reference w
 | SpiralTiles | `MI_Transition_SpiralTiles` |
 | Split | `MI_Transition_Split` |
 | StripeCascade | `MI_Transition_StripeCascade` |
+| Swirl | `MI_Transition_Swirl` |
 | TVSwitchOff | `MI_Transition_TVSwitchOff` |
 | TextureMask | `MI_Transition_TextureMask` |
 | Tiles | `MI_Transition_Tiles` |

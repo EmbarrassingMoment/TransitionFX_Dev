@@ -49,16 +49,6 @@ struct FTransitionEffectPool
 };
 
 /**
- * Direction mode for transition playback.
- */
-UENUM(BlueprintType)
-enum class ETransitionMode : uint8
-{
-	Forward UMETA(DisplayName = "Fade Out (0 to 1)"),
-	Reverse UMETA(DisplayName = "Fade In (1 to 0)")
-};
-
-/**
  * Manager subsystem for transition effects.
  */
 UCLASS()
@@ -236,9 +226,34 @@ public:
 private:
 	friend class UTransitionSequencePlayer;
 	friend class FOpenLevelTransitionLatentAction;
+	friend class UTransitionBlueprintLibrary;
 
 	/** Stops and releases the current audio component. */
 	void StopAndClearAudio();
+
+	/** Plays the preset's one-shot transition sound, if it has one. */
+	void PlayTransitionSound(UTransitionPreset* Preset);
+
+	/**
+	 * Takes an effect of EffectClass from the pool, or creates one.
+	 * Returns null (with an error) if the object does not implement ITransitionEffect.
+	 */
+	TScriptInterface<ITransitionEffect> AcquireEffect(UClass* EffectClass);
+
+	/**
+	 * Prepares Effect for the transition that StartTransition has just set up: initializes it with
+	 * the preset, applies invert and parameter overrides, and shows full coverage for Reverse.
+	 */
+	void SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params);
+
+	/** Cleans up Effect and returns it to the object pool. */
+	void ReleaseEffect(const TScriptInterface<ITransitionEffect>& Effect);
+
+	/**
+	 * Plays the Quick Fade nodes' black fade: DA_FadeToBlack's effect class and material with
+	 * default preset settings and the given duration.
+	 */
+	void PlayQuickFade(float Duration, ETransitionMode Mode);
 
 	/**
 	 * Ends a transition that has just completed. If it finished with the screen covered,
@@ -328,6 +343,13 @@ private:
 	/** Cached default fade preset to avoid runtime loading. */
 	UPROPERTY(Transient)
 	TObjectPtr<UTransitionPreset> DefaultFadePreset;
+
+	/**
+	 * Transient preset reused by every Quick Fade call (created on first use), so Quick Fade does
+	 * not allocate a preset per call. Only its DefaultDuration changes between calls.
+	 */
+	UPROPERTY(Transient)
+	TObjectPtr<UTransitionPreset> QuickFadePreset;
 
 	// Level Transition State
 

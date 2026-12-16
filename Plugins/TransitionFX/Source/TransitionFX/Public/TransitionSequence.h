@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "TransitionPreset.h"
-#include "TransitionManagerSubsystem.h"
+#include "TransitionFXTypes.h"
 #include "TransitionSequence.generated.h"
 
 /**

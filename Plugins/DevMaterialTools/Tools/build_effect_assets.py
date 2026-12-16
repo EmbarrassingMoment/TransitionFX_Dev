@@ -31,7 +31,8 @@ REF_DA_PATH = "/TransitionFX/Data/DA_Iris"
 DURATION = 1.5
 # Effects whose preset does not mirror DA_Iris's easing (ETransitionEasing, Python enum names).
 # Spiral Tiles: the two arms speed up toward the centre, so the last lap closes crisply.
-EASING = {"SpiralTiles": "EASE_IN_SINE"}
+# Equalizer: the bars bounce at a fixed tempo over Progress, so easing would change the beat mid-play.
+EASING = {"SpiralTiles": "EASE_IN_SINE", "Equalizer": "LINEAR"}
 
 mel = unreal.MaterialEditingLibrary
 lib = unreal.EditorAssetLibrary

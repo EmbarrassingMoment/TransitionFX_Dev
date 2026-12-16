@@ -362,7 +362,7 @@ Play Transition And Wait
 └─ Mode   : Forward
 ```
 
-Widget-layer variants are available for 14 effects. See [Widget-Layer Variants](../README.md#widget-layer-variants) in the README for the list and limitations.
+Widget-layer variants are available for 20 effects. See [Widget-Layer Variants](../README.md#widget-layer-variants) in the README for the list and limitations.
 
 ### Playing Several Transitions in a Row
 

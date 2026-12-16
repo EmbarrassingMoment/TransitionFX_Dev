@@ -29,11 +29,11 @@ PIE で実行すると、画面の **右半分が不透明な UMG パネル**、
 
 | ボタン | 機能 |
 |--------|------|
-| **Prev / Next** | `DA_Widget_*` プリセット（アルファベット順 15 種）を切り替え |
+| **Prev / Next** | `DA_Widget_*` プリセット（アルファベット順 21 種）を切り替え |
 | **Play Widget Layer** | 選択中の `DA_Widget_*` を再生 |
 | **Play PostProcess** | 同名の PostProcess 版 `DA_*` を再生（未登録なら Status に表示） |
 
-上段のラベルに `[n/15] DA_Widget_X | PostProcess: DA_X`、その下の Status に再生状態が出る。
+上段のラベルに `[n/21] DA_Widget_X | PostProcess: DA_X`、その下の Status に再生状態が出る。
 
 ## アーキテクチャ
 

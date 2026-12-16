@@ -6,7 +6,7 @@
 
 [![Available on Fab](https://img.shields.io/badge/Fab-Available-0096FF?style=flat&logo=epicgames&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.5%2B-black?style=flat&logo=unrealengine&logoColor=white)](https://www.unrealengine.com/)
-[![Version](https://img.shields.io/badge/Version-1.7.1-brightgreen?style=flat)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Win64%20%7C%20Linux-blue?style=flat)](Plugins/TransitionFX/TransitionFX.uplugin)
 [![Blueprint](https://img.shields.io/badge/Blueprint-Ready-9B59B6?style=flat&logo=unrealengine&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
@@ -61,7 +61,7 @@ The manager runs as a **GameInstance Subsystem**, persisting state across level 
 A ready-to-use sample project is available on the [Releases page](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases).
 It includes the full plugin source and two sample levels:
 
-*   **`L_ShowCase`:** Plays 48 presets: 32 of the 33 built-in effects (plus `DA_FadeToBlack`) and the 15 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
+*   **`L_ShowCase`:** Plays 58 presets: 36 of the 37 built-in effects (plus `DA_FadeToBlack`) and the 21 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
 *   **`L_WidgetLayerSample`:** Covers half the screen with an opaque UMG panel so you can compare widget-layer presets with their PostProcess counterparts. See [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) (Japanese).
 
 ▶ [Watch the sample video on YouTube](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
@@ -256,6 +256,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Fade** | Standard opacity fade. Simple and lightweight. | ![Fade](docs/images/effect_fade.webp) |
 | **Iris** | Classic circular wipe closing toward the center. Aspect ratio corrected. | ![Iris](docs/images/effect_iris.webp) |
 | **Flower Iris** | An iris wipe in the shape of a flower with rounded petals. The number of petals and the flower's shape (sharpness) are adjustable. | ![Flower Iris](docs/images/effect_flower_iris.webp) |
+| **Heart Iris** | A heart-shaped iris closes on the center and gives one heartbeat on the way. The heartbeat strength is adjustable (0 = a plain iris). | ![Heart Iris](docs/images/effect_heart_iris.webp) |
 | **Diamond** | Diamond-shaped wipe closing toward the center. Retro style. | ![Diamond](docs/images/effect_diamond.webp) |
 | **Diamond Band Wipe** | A dynamic transition where a diamond-shaped band expands from the center, splitting apart to reveal the underlying scene. | ![Diamond Band](docs/images/effect_diamond_wipe.webp) |
 | **Box** | A simple square expanding from the center. Basic geometric transition. | ![Box](docs/images/effect_box.webp) |
@@ -271,10 +272,12 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Tiles** | The screen is divided into a grid, and blocks expand outward from the center like a wave. | ![Tiles](docs/images/effect_tiles.webp) |
 | **Spiral Tiles** | Tiles pop in one after another along a rectangular spiral with two arms, which start at the top-left and bottom-right corners and close in the center of the screen. Column and row counts, the number of arms (1 or 2), and the number of tiles growing at once are adjustable. | ![Spiral Tiles](docs/images/effect_spiral_tiles.webp) |
 | **Box Roll** | Boxes roll in from the right edge and stack up row by row until they cover the screen. Row count, roll speed, and per-column/per-row stagger are adjustable. | ![Box Roll](docs/images/effect_boxroll.webp) |
+| **Equalizer** | LED equalizer bars bounce to their own rhythm while the overall level rises, then the gaps between them close to cover the screen. Bar and segment counts, tempo, bounce height and the gaps are adjustable. | ![Equalizer](docs/images/effect_equalizer.webp) |
 | **Polka Dots** | A wave of expanding circles (halftone pattern) covers the screen. Pop and modern look. | ![Polka Dots](docs/images/effect_polka_dots.webp) |
 | **Blinds** | Stylish stripe/venetian blind effect. Stripes expand and merge to cover the screen. | ![Blinds](docs/images/effect_blinds.webp) |
 | **Slice** | The screen is cut into strips that slide off-screen in alternating directions with staggered timing. Slice count, direction, softness, and stagger are adjustable. | ![Slice](docs/images/effect_slice.webp) |
 | **Stripe Cascade** | The screen is divided into stripes that wipe closed one after another with a staggered delay, cascading across the screen. Stripe count, direction (4-way), stagger delay, and edge softness are adjustable. | ![Stripe Cascade](docs/images/effect_stripe_cascade.webp) |
+| **Chevron** | Stacked chevron (">") bands sweep across the screen, each band filling from its trailing edge. Band width, arrow slope, stagger and direction (Angle) are adjustable. | ![Chevron](docs/images/effect_chevron.webp) |
 | **Spiral** | A hypnotic spiral effect that swirls into the center. Supports adjustable rotation spin and start angle. | ![Spiral](docs/images/effect_spiral.webp) |
 | **Random Tiles** | A stochastic transition where grid tiles appear in a random order using procedural noise. | ![Random Tiles](docs/images/effect_random_tiles.webp) |
 | **Dissolve** | A classic transition where the screen dissolves like mist or sand using procedural noise. Optimized with a precise threshold margin. | ![Dissolve](docs/images/effect_dissolve.webp) |
@@ -286,6 +289,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Triangle** | A stylish polygon-style wipe where sharp triangles shrink and disappear in a ripple effect from the center. | ![Triangle](docs/images/effect_triangle.webp) |
 | **Checkerboard** | A checkerboard pattern that tiles the screen and expands to cover it. Classic retro feel. | ![Checkerboard](docs/images/effect_checkerboard.webp) |
 | **Pixelate** | A pixelation effect that progressively reduces the screen resolution until it fades out. | — |
+| **Swirl** | The picture twists and is pulled into a vortex while a dark hole opens in the middle. Twist, zoom (Dive), hole size and fade timing are adjustable. A distortion effect, so PostProcess only. | ![Swirl](docs/images/effect_swirl.webp) |
 
 > **Tip for Texture Masks:**
 > When importing your mask textures, ensure you uncheck **sRGB** and set Compression Settings to **Masks (no sRGB)** or **Grayscale** for accurate value reading.
@@ -310,9 +314,15 @@ The PostProcess path cannot cover UMG/Slate widgets drawn above the viewport. Fo
 | Polka Dots | `DA_Widget_PolkaDots` | `MI_Widget_PolkaDots` |
 | Random Tiles | `DA_Widget_RandomTiles` | `MI_Widget_RandomTiles` |
 | Hexagon | `DA_Widget_Hexagon` | `MI_Widget_Hexagon` |
+| Box | `DA_Widget_Box` | `MI_Widget_Box` |
+| Split | `DA_Widget_Split` | `MI_Widget_Split` |
+| Fan | `DA_Widget_Fan` | `MI_Widget_Fan` |
+| Tiles | `DA_Widget_Tiles` | `MI_Widget_Tiles` |
+| Cross Wipe | `DA_Widget_CrossWipe` | `MI_Widget_CrossWipe` |
+| TV Switch Off | `DA_Widget_TVSwitchOff` | `MI_Widget_TVSwitchOff` |
 
 *   **Widget ZOrder:** Presets expose `WidgetZOrder` (default `10000`). Raise it if your own widgets use a higher Z-order.
-*   **Not available on the widget layer:** **Pixelate** and **Slice**. Pixelate resamples the scene, which an overlay cannot reproduce. Slice's material blends the scene in the reverse order from the other effects, which the widget-layer conversion does not support. Widget-layer variants of the remaining effects are planned for future releases.
+*   **Not available on the widget layer:** **Pixelate**, **Swirl** and **Slice**. Pixelate and Swirl resample the scene, which an overlay cannot reproduce. Slice's material blends the scene in the reverse order from the other effects, which the widget-layer conversion does not support. Widget-layer variants of the remaining effects are planned for future releases.
 *   **Not shown in the Transition Preview Panel:** the editor preview tool renders materials through a PostProcess volume and only lists `MI_Transition_*`, so `MI_Widget_*` materials cannot be previewed there. Check widget-layer presets in PIE (`L_ShowCase` or `L_WidgetLayerSample`) instead.
 *   The widget-layer materials live in `Materials/Widget/` and share the SDF logic and the `Progress` / `Invert` / `FadeColor` parameters of their PostProcess counterparts.
 *   **See the difference:** the sample project's `L_WidgetLayerSample` level puts an opaque UMG panel on the right half of the screen and lets you play each `DA_Widget_*` preset next to its PostProcess counterpart. See [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) (Japanese).
@@ -426,7 +436,7 @@ MaxPoolSizePerEffectClass=3
 
 Planned features and their priorities are tracked in the [Roadmap](docs/ROADMAP_EN.md), together with what has already shipped. Current high-priority items:
 
-*   **Widget-layer variants for the remaining effects** (Pixelate and Slice excluded)
+*   **Widget-layer variants for the remaining effects** (Pixelate, Swirl and Slice excluded)
 *   **Preset validation in the editor**
 *   **Material parameter reference**
 

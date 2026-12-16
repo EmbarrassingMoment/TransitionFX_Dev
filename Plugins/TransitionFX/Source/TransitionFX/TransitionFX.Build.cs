@@ -8,27 +8,15 @@ public class TransitionFX : ModuleRules
     {
         PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
 
-      
         PublicDependencyModuleNames.AddRange(
             new string[]
             {
                 "Core",
                 "CoreUObject",
                 "Engine",
-                "InputCore",
-                "UMG",           
-                "Slate",         
-                "SlateCore",     
-                "RenderCore",    
+                "Slate",         // SImage in UWidgetTransitionEffect
+                "SlateCore",     // FSlateBrush in WidgetTransitionEffect.h
                 "DeveloperSettings"
-            }
-        );
-
-
-        PrivateDependencyModuleNames.AddRange(
-            new string[]
-            {
-                "Projects"
             }
         );
     }
