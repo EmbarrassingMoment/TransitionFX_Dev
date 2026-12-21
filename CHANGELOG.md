@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.8.1] - 2026-12-21
+
+### Changed
+
+- Plugin version bumped to **1.8.1** (`TransitionFX.uplugin` `VersionName`); README (EN/JA) version badge updated to match.
+- Dev tooling only: `build_m_swirl.py` drives Swirl's twist and zoom with `MF_ApplyInvert(Progress, Invert)` (see Fixed).
+
+### Fixed
+
+- **Swirl with `Invert` no longer cuts at the end.** `Invert` flipped Swirl's mask, but the twist and zoom still followed `Progress`. A *Forward* + *Invert* transition (a fade-in) therefore ended on the fully twisted picture and cut to the undistorted scene in one frame when the effect was removed, and *Reverse* + *Invert* started with the same cut. With `Invert` on, the twist and zoom now run on `1 - Progress`, as Pixelate's pixel size already does: the picture untwists while it is revealed and the transition ends on the undistorted scene. Without `Invert`, Swirl renders as in 1.8.0, and its parameters and shader instruction count are unchanged. Only `M_Transition_Swirl` changed (rebuilt and saved with UE 5.5). Rendered in UE 5.8: with `Invert` the frame at `Progress` 1 is identical to the scene, the mask is the exact complement of the non-inverted one, and without `Invert` the frames match 1.8.0.
+
 ## [1.8.0] - 2026-12-15
 
 ### Added
