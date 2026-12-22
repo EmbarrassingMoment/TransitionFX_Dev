@@ -8,7 +8,9 @@ M_Transition_Swirl を Named Reroute 注釈付きで構築する (in-place 再�
 シーンを読み直す (SceneTexture の UVs を繋ぐ) 歪み系なので、Pixelate と同じく PostProcess 専用で
 ウィジェットレイヤー版は作れない (build_widget_material.py が断る)。
 
-  P      = Progress, e = P^2                                     ねじれと拡大は後半ほど強い
+  P      = Progress
+  Pw     = MF_ApplyInvert(P, Invert) = |Invert - P|              歪みの進行度。Invert = 1 なら 1 - P
+  e      = Pw^2                                                  ねじれと拡大は後半ほど強い
   rn     = length(p) / maxR                                      0 = 中心、1 = 画面の角
   a      = Twist * e * (1 - saturate(rn))^2                      回転量 (turn)。中心ほど強く、角では 0
   p'     = rotate(p, -a) * (1 - Dive * e)                        (x cos a + y sin a, -x sin a + y cos a)
@@ -21,6 +23,10 @@ M_Transition_Swirl を Named Reroute 注釈付きで構築する (in-place 再�
   mask   = max(fade, hole)
   出力   = lerp(scene.rgb, FadeColor, MF_ApplyInvert(mask, Invert)) -> EmissiveColor
   Progress = 0 で a = 0・拡大なし・mask = 0 (元の画面そのもの)、Progress = 1 で fade = 1 → mask = 1。
+  Invert = 1 では mask が反転して Progress = 1 で画面が全部見えるので、そこで歪みが残らないよう
+  歪みは 1 - P で進める (Pixelate も Invert でピクセルの大きさを逆に進める)。1.8.0 は P のままで、
+  Forward + Invert の最後に最大のねじれから元の画面へ一瞬で切り替わっていた (Reverse + Invert では最初)。
+  Invert = 0 の出力は 1.8.0 と同じ。
 ルール: GLSL ローカル変数 = Named Reroute Declaration / 再利用 = Usage。
 
 実行例 (UE 5.5 ワークスペース):
@@ -31,7 +37,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tfx_material_graph import Graph, E, C_CO, C_FX, C_SC, C_UV  # noqa: E402
+from tfx_material_graph import Graph, E, C_CO, C_FX, C_SC, C_UV, fn_inv  # noqa: E402
 
 ADD = E.MaterialExpressionAdd
 SUB = E.MaterialExpressionSubtract
@@ -54,13 +60,19 @@ def build_swirl():
     fade_p = g.sparam("FadeStart", 0.55, -4600, 2900)
     smooth_p = g.sparam("Smoothness", 0.0, -4600, 2600)
 
-    # ---- e = P^2 / rn = length(p) / maxR ----
-    g.decl("e", g.binop(MUL, -4300, 450, g.use("prog", -4450, 420), g.use("prog", -4450, 500)), -4150, 450, C_SC)
+    # ---- Pw = ApplyInvert(P, Invert) / e = Pw^2 / rn = length(p) / maxR ----
+    # A second Invert node: the shared final stage (finish) wires its own straight into the mask's MF_ApplyInvert.
+    inv_w = g.sparam("Invert", 0.0, -4600, 600)
+    warp_prog = g.call(fn_inv, -4400, 520, Mask=g.use("prog", -4600, 520), Invert=inv_w)
+    g.decl("progWarp", warp_prog, -4150, 520, C_SC)
+    g.decl("e", g.binop(MUL, -4300, 400, g.use("progWarp", -4450, 380), g.use("progWarp", -4450, 440)),
+           -4150, 400, C_SC)
     rn = g.binop(DIV, -4250, 150, g.unary(E.MaterialExpressionLength, -4400, 100, g.use("p", -4550, 100)),
                  g.use("maxR", -4400, 200))
     g.decl("rn", rn, -4100, 150, C_CO)
-    g.comment("e = P^2: twist and dive grow late / rn = length(p) / maxR (0 = centre, 1 = screen corner)",
-              -4660, 50, 700, 560, C_SC)
+    g.comment("Pw = ApplyInvert(P) = |Invert - P|: with Invert the screen is fully revealed at P = 1, so the warp "
+              "runs on 1 - P and is gone there / e = Pw^2: twist and dive grow late / "
+              "rn = length(p) / maxR (0 = centre, 1 = screen corner)", -4660, 50, 700, 700, C_SC)
 
     # ---- a = Twist * e * (1 - saturate(rn))^2 ----
     falloff = g.unary(E.MaterialExpressionOneMinus, -3800, 800, g.unary(SAT, -3950, 800, g.use("rn", -4100, 800)))
