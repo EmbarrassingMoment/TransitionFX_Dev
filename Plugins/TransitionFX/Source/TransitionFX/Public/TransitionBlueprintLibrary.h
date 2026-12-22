@@ -24,7 +24,8 @@ public:
 	/**
 	 * Plays a transition and waits for it to complete.
 	 * Execution also continues if the transition is stopped before it completes
-	 * (StopTransition / ForceClear) or fails to start (e.g. an invalid preset).
+	 * (StopTransition / ForceClear) or fails to start (e.g. an invalid preset, or a world
+	 * without a GameInstance such as an editor world).
 	 *
 	 * @param WorldContextObject The world context object.
 	 * @param Preset The transition preset to use.
@@ -54,7 +55,8 @@ public:
 	/**
 	 * Plays a transition with a specific duration and waits for it to complete.
 	 * Execution also continues if the transition is stopped before it completes
-	 * (StopTransition / ForceClear) or fails to start (e.g. an invalid preset).
+	 * (StopTransition / ForceClear) or fails to start (e.g. an invalid preset, or a world
+	 * without a GameInstance such as an editor world).
 	 *
 	 * @param WorldContextObject The world context object.
 	 * @param Preset The transition preset to use.
@@ -130,6 +132,8 @@ public:
 
 	/**
 	 * Plays a transition sequence and waits for it to complete.
+	 * Execution also continues right away if the sequence is null or empty, or the world has
+	 * no GameInstance (such as an editor world).
 	 *
 	 * @param WorldContextObject The world context object.
 	 * @param Sequence The transition sequence to play.

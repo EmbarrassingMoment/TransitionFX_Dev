@@ -4,7 +4,6 @@
 #include "TransitionPreset.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/PostProcessVolume.h"
-#include "Kismet/KismetMaterialLibrary.h"
 #include "Engine/World.h"
 #include "TransitionFXConfig.h"
 #include "TransitionFXMaterialUtils.h"
@@ -27,29 +26,10 @@ void UPostProcessTransitionEffect::Initialize(UWorld* World, UTransitionPreset* 
 		return;
 	}
 
-	// Create or Reuse Dynamic Material
-	if (DynamicMaterial && DynamicMaterial->Parent == Preset->TransitionMaterial)
+	// Create or reuse the dynamic material. The effect object that owns it is its Outer, as in
+	// UWidgetTransitionEffect; the material is kept while the effect waits in the pool.
+	if (!TransitionFXMaterialUtils::AcquireTransitionMID(DynamicMaterial, Preset->TransitionMaterial, this))
 	{
-		DynamicMaterial->ClearParameterValues();
-	}
-	else
-	{
-		DynamicMaterial = UKismetMaterialLibrary::CreateDynamicMaterialInstance(World, Preset->TransitionMaterial);
-	}
-
-	if (!DynamicMaterial)
-	{
-		UE_LOG(LogTransitionFX, Error, TEXT("PostProcessTransitionEffect: Failed to create Dynamic Material Instance"));
-		return;
-	}
-
-	// Check for "Progress" Parameter
-	float TempVal = 0.0f;
-	static const FMaterialParameterInfo ProgressInfo(TransitionFXConfig::ProgressParamName);
-	if (!DynamicMaterial->GetScalarParameterValue(ProgressInfo, TempVal))
-	{
-		UE_LOG(LogTransitionFX, Error, TEXT("TransitionFX: Material '%s' is missing 'Progress' parameter. Transition will not animate."), *Preset->TransitionMaterial->GetName());
-		DynamicMaterial = nullptr;
 		return;
 	}
 
@@ -108,7 +88,12 @@ void UPostProcessTransitionEffect::UpdateProgress(float Progress)
 	}
 }
 
-/** Disables the post-process volume to hide the effect. The volume and material are kept for reuse. */
+/**
+ * Destroys the post-process volume to hide the effect. The dynamic material is kept, so the next
+ * Initialize with the same material reuses it (see TransitionFXMaterialUtils::AcquireTransitionMID).
+ * The volume is not kept: a pooled effect that the subsystem later discards (pool full, or pooling
+ * disabled) would otherwise leave it behind in the world.
+ */
 void UPostProcessTransitionEffect::Cleanup()
 {
 	if (SpawnedVolume)
@@ -116,19 +101,12 @@ void UPostProcessTransitionEffect::Cleanup()
 		SpawnedVolume->Destroy();
 		SpawnedVolume = nullptr;
 	}
-
-	DynamicMaterial = nullptr;
 }
 
-/** Sets the Invert material parameter. The material uses an If node with a 0.5 threshold. */
+/** Sets the Invert material parameter (1.0 / 0.0). The material uses an If node with a 0.5 threshold. */
 void UPostProcessTransitionEffect::SetInvert(bool bInvert)
 {
-	if (DynamicMaterial)
-	{
-		// Pass 1.0 for True, 0.0 for False.
-		// The material will use an "If" node with a threshold of 0.5 to switch logic.
-		DynamicMaterial->SetScalarParameterValue(TransitionFXConfig::InvertParamName, bInvert ? 1.0f : 0.0f);
-	}
+	TransitionFXMaterialUtils::SetInvert(DynamicMaterial, bInvert);
 }
 
 /** Applies runtime parameter overrides (scalar, vector, texture) to the dynamic material instance. */

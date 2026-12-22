@@ -16,7 +16,7 @@ This is an Unreal Engine plugin project: the `TransitionFX` plugin targets UE 5.
 **Requirements:** Visual Studio 2022 (C++ Game Development workload), UE 5.8 for this project (the plugin itself supports UE 5.5+), Windows with DX12/SM6 GPU.
 
 **Testing:** No automated test suite. Test manually using:
-- The `L_ShowCase` level (48 presets: 32 of the 33 PostProcess effects — only `DA_LinearWipe` is not referenced — plus the 15 `DA_Widget_*` presets. The preset list lives in the level Blueprint's `PostProcess` variable — a soft-object array, kept in alphabetical order; `Plugins/DevMaterialTools/Tools/register_widget_presets.py` appends missing widget presets headlessly, or the presets named in `TFX_PRESETS`)
+- The `L_ShowCase` level (58 presets: 36 of the 37 PostProcess effects — only `DA_LinearWipe` is not referenced — plus the 21 `DA_Widget_*` presets. The preset list lives in the level Blueprint's `PostProcess` variable — a soft-object array, kept in alphabetical order; `Plugins/DevMaterialTools/Tools/register_widget_presets.py` appends missing widget presets headlessly, or the presets named in `TFX_PRESETS`)
 - The in-editor **Transition Preview Panel** (real-time playback with easing/duration controls)
 - The `L_WidgetLayerSample` level (widget-layer verification: the right half of the screen is an opaque UMG panel and `WBP_WidgetLayerSample` plays each `DA_Widget_*` preset or its PostProcess counterpart, so the coverage difference is obvious. Logic is C++ in the sample project module — `Source/TransitionFX_Dev/WidgetLayerSampleWidget.*` and `WidgetLayerSampleActor.*` — and both assets are regenerated headlessly by `Plugins/DevMaterialTools/Tools/build_widget_layer_sample.py`; after adding widget presets, `update_widget_layer_sample_presets.py` refreshes only the WBP's preset lists; see `docs/WIDGET_LAYER_SAMPLE.md`)
 
@@ -56,7 +56,8 @@ Material parameter "Progress" [0.0→1.0] drives SDF shader on screen
 | `ITransitionEffect` | `Public/ITransitionEffect.h` | Interface for effect implementations (`Initialize`, `UpdateProgress`, `Cleanup`, `SetInvert`) |
 | `UPostProcessTransitionEffect` | `Public/PostProcessTransitionEffect.h` | Concrete implementation: creates a PostProcess volume + dynamic material instance |
 | `UWidgetTransitionEffect` | `Public/WidgetTransitionEffect.h` | Concrete implementation for the widget layer: full-viewport Slate `SImage` with a UI-domain dynamic material, added via `AddViewportWidgetContent` at `UTransitionPreset::WidgetZOrder`; covers UMG/Slate UI |
-| `TransitionFXMaterialUtils` | `Public/TransitionFXMaterialUtils.h` | `ApplyParameters()` — shared scalar/vector/texture override logic used by both effect classes |
+| `TransitionFXMaterialUtils` | `Public/TransitionFXMaterialUtils.h` | The material contract shared by both effect classes: `AcquireTransitionMID()` (create-or-reuse the MID, reject materials without `Progress`), `SetInvert()`, `ApplyParameters()` (scalar/vector/texture overrides). Only the MID: display surface and MID lifetime stay in each effect |
+| `TransitionFXEasing` | `Public/TransitionFXEasing.h` | `TransitionFXEasing::Apply()` — easing math used by the subsystem and the editor preview; `UTransitionBlueprintLibrary::ApplyEasing` is the Blueprint wrapper |
 | `UTransitionBlueprintLibrary` | `Public/TransitionBlueprintLibrary.h` | Blueprint-callable latent actions and helper nodes |
 | `UTransitionSequence` | `Public/TransitionSequence.h` | Data Asset for chaining multiple transitions; each `FTransitionSequenceEntry` holds preset, mode, duration override, delay |
 | `UTransitionSequencePlayer` | `Public/TransitionSequencePlayer.h` | Internal sequence playback engine owned by the subsystem; owns step/loop/delay state and drives `StartTransition` per entry |
@@ -65,11 +66,11 @@ Material parameter "Progress" [0.0→1.0] drives SDF shader on screen
 
 ### Effect Pool
 
-`UTransitionManagerSubsystem` maintains a `TMap<UClass*, FTransitionEffectPool>` capped per class by `UTransitionFXSettings::MaxPoolSizePerEffectClass` (default 3, Project Settings > Plugins > TransitionFX). Always return effects to the pool via `CleanupAndPoolCurrentEffect()` — never destroy them directly.
+`UTransitionManagerSubsystem` maintains a `TMap<UClass*, FTransitionEffectPool>` capped per class by `UTransitionFXSettings::MaxPoolSizePerEffectClass` (default 3, Project Settings > Plugins > TransitionFX). Always return effects to the pool via `CleanupAndPoolCurrentEffect()` / `ReleaseEffect()` — never destroy them directly. Pooled effects keep their dynamic material (reused when the next preset has the same material), but `Cleanup()` must leave nothing in the world: the subsystem drops effects that do not fit in the pool without telling them, so the PostProcess volume is destroyed in `Cleanup()`.
 
 ### Easing
 
-Easing is applied in the subsystem's `Tick()` using `ETransitionEasing` (12+ built-in curves + `UCurveFloat` custom). The raw `[0,1]` progress is eased before being written to the material's `Progress` parameter.
+Easing is applied in the subsystem's `Tick()` using `ETransitionEasing` (12+ built-in curves + `UCurveFloat` custom); the math is `TransitionFXEasing::Apply()`. The raw `[0,1]` progress is eased before being written to the material's `Progress` parameter.
 
 ### Level Transition Pattern
 
@@ -110,7 +111,7 @@ Plugins/TransitionFX/
 │       ├── TransitionFXGraphPinFactory.cpp ← Preset/Sequence BP pin picker that always lists plugin content (never touch the editor-wide Show Plugin Content setting)
 │       └── GifEncoder.cpp                ← GIF89a encoder for docs
 └── Content/
-    ├── Data/          ← 49 DA_*.uasset presets (33 effects + DA_FadeToBlack + 15 DA_Widget_*) + Sequence/ sample
+    ├── Data/          ← 59 DA_*.uasset presets (37 effects + DA_FadeToBlack + 21 DA_Widget_*) + Sequence/ sample
     ├── Materials/     ← M_Transition_*.uasset master materials + instances
     │   └── Widget/    ← M_Widget_*.uasset UI-domain variants + Instances/MI_Widget_* (generated by DevMaterialTools/Tools/build_widget_material.py)
     └── MaterialFunctions/  ← 10 reusable SDF helper functions
@@ -130,7 +131,7 @@ Plugins/TransitionFX/
 - **Win64 and Linux** (`PlatformAllowList` in `TransitionFX.uplugin`). Win64 (DX12 SM6) is the primary, fully tested platform. Mac, console and mobile are not built — SDF effects are GPU-bound.
 - **Linux (Vulkan SM5) is less tested.** Check it from Windows with `RunUAT BuildPlugin -TargetPlatforms=Linux`; `LINUX_MULTIARCH_ROOT` must point to the clang toolchain version in the engine's `Engine/Config/Linux/Linux_SDK.json` (UE 5.5 and 5.8 need different ones). `BuildPlugin` without `-TargetPlatforms` also builds Linux on engines with the Linux target installed. Verified 2026-11-01: runtime module cross-compiles in UE 5.5 and 5.8, Vulkan cook is clean, and a packaged Linux build passes the full preset smoke test on Mesa software Vulkan (llvmpipe) in WSL. Open: the editor module has never been built on a Linux host, and Dissolve (PostProcess and widget; Noise node `Fast Gradient - 3D Texture`) renders as broken stripes on llvmpipe, not yet checked on a real Linux GPU.
 - **Not compatible with UEFN** (Unreal Editor for Fortnite).
-- **PostProcess limitation**: `UPostProcessTransitionEffect` does not cover UMG/Slate UI layers. `UWidgetTransitionEffect` (full-viewport Slate `SImage` via `AddViewportWidgetContent`, preset `WidgetZOrder`) does, but only for effects with a canonical `SceneTexture → Lerp` final stage; scene-resampling effects (Pixelate) and the A/B-swapped Slice master are deliberately unsupported on the widget layer.
+- **PostProcess limitation**: `UPostProcessTransitionEffect` does not cover UMG/Slate UI layers. `UWidgetTransitionEffect` (full-viewport Slate `SImage` via `AddViewportWidgetContent`, preset `WidgetZOrder`) does, but only for effects with a canonical `SceneTexture → Lerp` final stage; scene-resampling effects (Pixelate, Swirl) and the A/B-swapped Slice master are deliberately unsupported on the widget layer.
 - **Single active transition**: One subsystem per GameInstance; no simultaneous transitions.
 - **No multiplayer replication**: Operates locally per client.
 

@@ -12,7 +12,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SSeparator.h"
 #include "Widgets/Text/STextBlock.h"
-#include "TransitionBlueprintLibrary.h"
+#include "TransitionFXEasing.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Materials/MaterialInstanceConstant.h"
 
@@ -735,7 +735,7 @@ void STransitionPreviewPanel::OnEasingSelected(TSharedPtr<FString> NewValue, ESe
 
 float STransitionPreviewPanel::GetEasedProgress(float RawProgress) const
 {
-	return UTransitionBlueprintLibrary::ApplyEasing(RawProgress, SelectedEasing);
+	return TransitionFXEasing::Apply(RawProgress, SelectedEasing);
 }
 
 FText STransitionPreviewPanel::GetProgressText() const
