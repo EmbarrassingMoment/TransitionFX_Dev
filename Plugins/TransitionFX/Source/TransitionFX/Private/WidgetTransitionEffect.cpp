@@ -47,7 +47,7 @@ void UWidgetTransitionEffect::Initialize(UWorld* World, UTransitionPreset* Prese
 	}
 
 	// Build the overlay widget on first use. HitTestInvisible so it never swallows input;
-	// input blocking is handled by the subsystem via CinematicMode.
+	// input blocking is handled by the subsystem (see UTransitionManagerSubsystem::BlockInput).
 	if (!OverlayWidget.IsValid())
 	{
 		OverlayWidget = SNew(SImage)

@@ -378,8 +378,8 @@ void UTransitionManagerSubsystem::AsyncLoadTransitionPresets(const TArray<TSoftO
 void UTransitionManagerSubsystem::OpenLevelWithTransition(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration)
 {
 	// A repeated request (e.g. a double click on a button that the fade-out does not cover) must
-	// not start the fade-out again.
-	if ((bIsLevelFadeOutPending || bIsLevelOpenQueued) && PendingLevelName == LevelName)
+	// not start the fade-out again, also while the engine is still on its way to the level.
+	if (PendingLevelName == LevelName && (bIsLevelFadeOutPending || bIsLevelOpenQueued || IsTravelRequested()))
 	{
 		UE_LOG(LogTransitionFX, Log, TEXT("OpenLevelWithTransition: The level transition to '%s' is already in progress. Ignoring the repeated request."), *LevelName.ToString());
 		return;
@@ -1198,6 +1198,7 @@ void UTransitionManagerSubsystem::OnWorldCleanup(UWorld* World, bool bSessionEnd
 	// stays prepared, for the level that loads instead.
 	bIsLevelFadeOutPending = false;
 	bIsLevelOpenQueued = false;
+	PendingLevelName = NAME_None;
 
 	if (bIsCoveringScreen)
 	{

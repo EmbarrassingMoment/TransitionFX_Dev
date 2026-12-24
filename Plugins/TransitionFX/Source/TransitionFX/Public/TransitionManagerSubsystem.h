@@ -165,8 +165,9 @@ public:
 	/**
 	 * Prepares the subsystem for an auto-reverse transition on the next level load.
 	 * Does NOT start any transition immediately. Call it before opening a level yourself
-	 * (Open Level, ServerTravel) behind a finished fade-out or a holding transition, because
-	 * neither of them stays on screen in the new level.
+	 * (Open Level, ServerTravel) behind a finished fade-out or a holding post-process transition,
+	 * because neither of them stays on screen in the new level. (A holding widget-layer
+	 * transition does.)
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX")
 	void PrepareAutoReverseTransition(UTransitionPreset* Preset, float Duration = 1.0f);
@@ -419,7 +420,7 @@ private:
 	/** Whether to automatically play a reverse transition when a new level finishes loading. */
 	bool bAutoReverseOnLevelLoad = false;
 
-	/** The level of the level transition in progress (bIsLevelFadeOutPending or bIsLevelOpenQueued). */
+	/** The level of the level transition in progress, until the travel has begun or the transition is cancelled. */
 	FName PendingLevelName;
 
 	/** The duration to use for the pending level transition. */
@@ -436,7 +437,11 @@ private:
 	 */
 	bool bIsLevelFadeOutPending = false;
 
-	/** Whether PendingLevelName is to be opened by the next frame's Tick. Only ForceClear or another level transition cancels it. */
+	/**
+	 * Whether PendingLevelName is to be opened by the next frame's Tick. StopTransition and
+	 * StartTransition do not cancel it. ForceClear and another level transition do, and it is
+	 * dropped in favor of another travel (see OpenQueuedLevel and OnWorldCleanup).
+	 */
 	bool bIsLevelOpenQueued = false;
 
 	/** GFrameCounter when bIsLevelOpenQueued was set (see OpenQueuedLevel). */

@@ -60,7 +60,7 @@ Material parameter "Progress" [0.0→1.0] drives SDF shader on screen
 | `TransitionFXEasing` | `Public/TransitionFXEasing.h` | `TransitionFXEasing::Apply()` — easing math used by the subsystem and the editor preview; `UTransitionBlueprintLibrary::ApplyEasing` is the Blueprint wrapper |
 | `UTransitionBlueprintLibrary` | `Public/TransitionBlueprintLibrary.h` | Blueprint-callable latent actions and helper nodes |
 | `UTransitionSequence` | `Public/TransitionSequence.h` | Data Asset for chaining multiple transitions; each `FTransitionSequenceEntry` holds preset, mode, duration override, delay |
-| `UTransitionSequencePlayer` | `Public/TransitionSequencePlayer.h` | Internal sequence playback engine owned by the subsystem; owns step/loop/delay state and drives `StartTransition` per entry |
+| `UTransitionSequencePlayer` | `Public/TransitionSequencePlayer.h` | Internal sequence playback engine owned by the subsystem; owns step/loop/delay state and starts each entry through the subsystem's `BeginTransition()` |
 | `UTransitionFXConfig` | `Public/TransitionFXConfig.h` | Compile-time constants: material parameter names (`Progress`, `Invert`, `FadeColor`), default asset path |
 | `UTransitionFXSettings` | `Public/TransitionFXSettings.h` | `UDeveloperSettings`-based project settings (Project Settings > Plugins > TransitionFX): effect pool cap |
 
