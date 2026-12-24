@@ -16,6 +16,9 @@ namespace TransitionFXConfig
 	/** Fallback play speed when duration is near zero. */
 	static constexpr float FallbackPlaySpeed = 100.0f;
 
+	/** Longest time (in seconds) one tick can advance a transition. Longer frames (hitches) count as this long. */
+	static constexpr float MaxTickDeltaTime = 0.1f;
+
 	/** Default path for the Fade to Black preset data asset. */
 	extern TRANSITIONFX_API const TCHAR* const DefaultFadePresetPath;
 

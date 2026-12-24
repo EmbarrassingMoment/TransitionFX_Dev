@@ -126,6 +126,8 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
+	DeltaTime = LimitDeltaTime(DeltaTime);
+
 	float Duration = CurrentPreset->DefaultDuration;
 	float BaseDelta = (Duration > 0.0f) ? (DeltaTime / Duration) : 1.0f;
 	float DeltaProgress = BaseDelta * CurrentPlaySpeed;
@@ -225,6 +227,23 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 			}
 		}
 	}
+}
+
+/**
+ * Keeps a hitch from skipping the transition. The delta time is unclamped wall-clock time, so the
+ * time a level took to load would otherwise count as time the fade-in has already played.
+ */
+float UTransitionManagerSubsystem::LimitDeltaTime(float DeltaTime) const
+{
+	if (DeltaTime <= TransitionFXConfig::MaxTickDeltaTime)
+	{
+		return DeltaTime;
+	}
+
+	// In the frame playback started in, and in the one after it, the long time passed before the
+	// first frame of the transition was shown. (When playback starts while a level loads, the load
+	// time arrives in the second of these ticks.)
+	return (GFrameCounter <= PlaybackStartFrame + 1) ? 0.0f : TransitionFXConfig::MaxTickDeltaTime;
 }
 
 /** Returns true only when a transition is actively playing. */
@@ -729,6 +748,7 @@ void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETr
 	bIsTransitionActive = true;
 	bAutoStopOnReverseComplete = true;
 	bHasCompleted = false;
+	PlaybackStartFrame = GFrameCounter;
 
 	if (CurrentMode == ETransitionMode::Forward)
 	{
@@ -834,6 +854,7 @@ void UTransitionManagerSubsystem::ReverseTransition(bool bAutoStop)
 	bHasCompleted = false;
 	bIsCoveringScreen = false;
 	bIsTransitionActive = true;
+	PlaybackStartFrame = GFrameCounter;
 }
 
 /** Inverts the current transition's mask and replays forward (0 to 1). */
@@ -866,6 +887,7 @@ void UTransitionManagerSubsystem::InvertTransition(bool bAutoComplete)
 	bHasCompleted = false;
 	bIsCoveringScreen = false;
 	bIsTransitionActive = true;
+	PlaybackStartFrame = GFrameCounter;
 }
 
 /**

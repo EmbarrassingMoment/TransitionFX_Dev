@@ -247,6 +247,9 @@ private:
 	 */
 	void SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params);
 
+	/** Limits a hitch-sized delta time, so that a level load or a stall does not skip the transition. */
+	float LimitDeltaTime(float DeltaTime) const;
+
 	/** Maps raw progress through the current preset's easing. CurrentPreset must be set. */
 	float EaseProgress(float RawProgress) const;
 
@@ -327,6 +330,9 @@ private:
 	 * StopTransition / ForceClear, or level travel.
 	 */
 	bool bIsCoveringScreen = false;
+
+	/** GFrameCounter when playback last started, reversed or was inverted (see LimitDeltaTime). */
+	uint64 PlaybackStartFrame = 0;
 
 	/** Current playback speed multiplier. */
 	float CurrentPlaySpeed = 1.0f;
