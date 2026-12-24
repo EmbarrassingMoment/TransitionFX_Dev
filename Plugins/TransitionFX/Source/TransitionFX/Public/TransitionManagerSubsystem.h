@@ -310,7 +310,7 @@ private:
 	/** Takes back exactly what BlockInput has done. No-op if input is not blocked. */
 	void UnblockInput();
 
-	/** Restores the input block after the player has possessed another pawn, which resets it. */
+	/** Applies the input block to the current player controller and HUD, and again after a possession, which resets it. */
 	void UpdateInputBlock();
 
 	/** Internal helper to return an effect to the pool with size checks. */
@@ -385,14 +385,23 @@ private:
 	/** The eased progress from the previous tick, used for threshold crossing detection. */
 	float PreviousEasedProgress = 0.0f;
 
-	/** The controller whose input BlockInput has blocked. Invalid while input is not blocked. */
+	/** True from BlockInput to UnblockInput, also while there is no player controller to block. */
+	bool bIsInputBlocked = false;
+
+	/** True if InputBlockedHUD was visible before the input block has hidden it. */
+	bool bHasHiddenHUD = false;
+
+	/** The controller whose input is blocked. Invalid while input is not blocked. */
 	TWeakObjectPtr<APlayerController> InputBlockedController;
 
 	/** The pawn InputBlockedController had when its input was last blocked (see UpdateInputBlock). */
 	TWeakObjectPtr<APawn> InputBlockedPawn;
 
-	/** The HUD BlockInput has hidden. Invalid if there was none or the game had hidden it already. */
-	TWeakObjectPtr<AHUD> HiddenHUD;
+	/** The same for its AcknowledgedPawn, which only network clients change on its own. */
+	TWeakObjectPtr<APawn> InputBlockedAcknowledgedPawn;
+
+	/** The HUD the input block has dealt with. */
+	TWeakObjectPtr<AHUD> InputBlockedHUD;
 
 	/** Cached default fade preset to avoid runtime loading. */
 	UPROPERTY(Transient)

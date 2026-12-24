@@ -151,12 +151,10 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
-	DeltaTime = LimitDeltaTime(DeltaTime);
-
 	// Between two entries of a sequence: wait, then start the next entry.
 	if (IsSequencePlaying())
 	{
-		SequencePlayer->Tick(DeltaTime);
+		SequencePlayer->Tick(LimitDeltaTime(DeltaTime));
 
 		// The next entry has replaced the transition, the sequence has finished, or a handler of
 		// either has stopped it.
@@ -165,6 +163,10 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 			return;
 		}
 	}
+
+	// Only now, because the player may just have started an entry: a hitch before its first frame
+	// must not advance it.
+	DeltaTime = LimitDeltaTime(DeltaTime);
 
 	float Duration = CurrentPreset->DefaultDuration;
 	float BaseDelta = (Duration > 0.0f) ? (DeltaTime / Duration) : 1.0f;
@@ -313,7 +315,7 @@ float UTransitionManagerSubsystem::LimitDeltaTime(float DeltaTime) const
  */
 bool UTransitionManagerSubsystem::IsTickable() const
 {
-	return bIsTransitionActive || InputBlockedController.IsValid() || bIsLevelOpenQueued;
+	return bIsTransitionActive || bIsInputBlocked || bIsLevelOpenQueued;
 }
 
 /**
@@ -433,12 +435,25 @@ void UTransitionManagerSubsystem::QueueLevelOpen(FName LevelName)
  */
 void UTransitionManagerSubsystem::OpenQueuedLevel()
 {
-	if (bIsLevelOpenQueued && GFrameCounter > LevelOpenQueuedFrame)
+	if (!bIsLevelOpenQueued || GFrameCounter <= LevelOpenQueuedFrame)
 	{
-		// The auto-reverse fade-in stays prepared for the next level load.
-		bIsLevelOpenQueued = false;
-		UGameplayStatics::OpenLevel(this, PendingLevelName);
+		return;
 	}
+
+	// The auto-reverse fade-in stays prepared for the next level load.
+	bIsLevelOpenQueued = false;
+
+	// The game may have asked for a level itself after the fade-out, e.g. from the Completed pin of
+	// OpenLevelWithTransitionAndWait to add options. OpenLevel would replace that request.
+	const UWorld* World = GetWorld();
+	const FWorldContext* WorldContext = GetGameInstance()->GetWorldContext();
+	if ((WorldContext && !WorldContext->TravelURL.IsEmpty()) || (World && !World->NextURL.IsEmpty()))
+	{
+		UE_LOG(LogTransitionFX, Log, TEXT("OpenLevelWithTransition: '%s' is not opened, because another level has been requested after the fade-out."), *PendingLevelName.ToString());
+		return;
+	}
+
+	UGameplayStatics::OpenLevel(this, PendingLevelName);
 }
 
 /** Clears the pending level transition state. */
@@ -471,6 +486,14 @@ void UTransitionManagerSubsystem::OnPostLoadMapWithWorld(UWorld* LoadedWorld)
 	// The delegate is shared by all game instances of the process (PIE with several players), and it
 	// reports a failed load with a null world. A prepared fade-in waits for our own next level.
 	if (!LoadedWorld || LoadedWorld != GetWorld())
+	{
+		return;
+	}
+
+	// The engine calls BeginPlay before this delegate. A level transition that is in progress now was
+	// started there (OnWorldCleanup has reset the flags of an earlier one), so the prepared fade-in
+	// belongs to the level it is going to open. Starting it here would cancel the level transition.
+	if (bIsLevelFadeOutPending || bIsLevelOpenQueued)
 	{
 		return;
 	}
@@ -671,31 +694,8 @@ void UTransitionManagerSubsystem::CleanupAndPoolCurrentEffect()
  */
 void UTransitionManagerSubsystem::BlockInput()
 {
-	if (InputBlockedController.IsValid())
-	{
-		return;
-	}
-
-	const UGameInstance* GameInstance = GetGameInstance();
-	APlayerController* PC = GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr;
-	if (!PC)
-	{
-		return;
-	}
-
-	PC->SetIgnoreMoveInput(true);
-	PC->SetIgnoreLookInput(true);
-	InputBlockedController = PC;
-	InputBlockedPawn = PC->GetPawn();
-
-	// Remember the HUD only if it was visible, so that UnblockInput does not show what the game has hidden.
-	AHUD* HUD = PC->GetHUD();
-	if (HUD && HUD->bShowHUD)
-	{
-		HUD->bShowHUD = false;
-		HiddenHUD = HUD;
-		PC->SetVirtualJoystickVisibility(false);
-	}
+	bIsInputBlocked = true;
+	UpdateInputBlock();
 }
 
 /** Takes back what BlockInput has done. Does nothing if input is not blocked. */
@@ -703,41 +703,92 @@ void UTransitionManagerSubsystem::UnblockInput()
 {
 	if (APlayerController* PC = InputBlockedController.Get())
 	{
+		PC->GetOnNewPawnNotifier().RemoveAll(this);
 		PC->SetIgnoreMoveInput(false);
 		PC->SetIgnoreLookInput(false);
 
-		if (AHUD* HUD = HiddenHUD.Get())
+		if (AHUD* HUD = bHasHiddenHUD ? InputBlockedHUD.Get() : nullptr)
 		{
 			HUD->bShowHUD = true;
 			PC->SetVirtualJoystickVisibility(true);
 		}
 	}
 
+	bIsInputBlocked = false;
+	bHasHiddenHUD = false;
 	InputBlockedController.Reset();
 	InputBlockedPawn.Reset();
-	HiddenHUD.Reset();
+	InputBlockedAcknowledgedPawn.Reset();
+	InputBlockedHUD.Reset();
 }
 
-/** Blocks input again after the controller has possessed another pawn (a respawn), which resets its ignore-input counters. */
+/**
+ * Applies the input block to the player controller, and again whenever the engine has undone it: a
+ * new controller or HUD after travel, or a possession, which resets the ignore-input counters.
+ * Called every tick, but leaves the counters alone otherwise, so the game can give the player
+ * control back early.
+ */
 void UTransitionManagerSubsystem::UpdateInputBlock()
 {
-	APlayerController* PC = InputBlockedController.Get();
-	if (!PC || PC->GetPawn() == InputBlockedPawn.Get())
+	if (!bIsInputBlocked)
 	{
 		return;
 	}
 
-	InputBlockedPawn = PC->GetPawn();
+	APlayerController* PC = InputBlockedController.Get();
+	if (!PC)
+	{
+		const UGameInstance* GameInstance = GetGameInstance();
+		PC = GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr;
+		if (!PC)
+		{
+			return;
+		}
 
-	// Call AController's version, which reads the plain counter, in case a game class overrides it.
-	// Counting twice would leave input blocked for good.
-	if (!PC->AController::IsMoveInputIgnored())
-	{
+		InputBlockedController = PC;
+		InputBlockedPawn = PC->GetPawn();
+		InputBlockedAcknowledgedPawn = PC->AcknowledgedPawn.Get();
 		PC->SetIgnoreMoveInput(true);
-	}
-	if (!PC->AController::IsLookInputIgnored())
-	{
 		PC->SetIgnoreLookInput(true);
+
+		// Do not wait for the next tick after a respawn. If the game set an input lock of its own
+		// before that, it would be taken for this one, and released at the end of the transition.
+		PC->GetOnNewPawnNotifier().AddWeakLambda(this, [this](APawn*) { UpdateInputBlock(); });
+	}
+	else
+	{
+		// On a network client the server confirms a possession some time after the pawn has changed,
+		// and that resets the counters once more. AcknowledgedPawn changes with it.
+		const TWeakObjectPtr<APawn> Pawn = PC->GetPawn();
+		const TWeakObjectPtr<APawn> AcknowledgedPawn = PC->AcknowledgedPawn.Get();
+		const bool bHasPossessed = Pawn != InputBlockedPawn || AcknowledgedPawn != InputBlockedAcknowledgedPawn;
+		InputBlockedPawn = Pawn;
+		InputBlockedAcknowledgedPawn = AcknowledgedPawn;
+
+		// Call AController's version, which reads the plain counter, in case a game class overrides
+		// it. Counting twice would leave input blocked for good.
+		if (bHasPossessed && !PC->AController::IsMoveInputIgnored())
+		{
+			PC->SetIgnoreMoveInput(true);
+		}
+		if (bHasPossessed && !PC->AController::IsLookInputIgnored())
+		{
+			PC->SetIgnoreLookInput(true);
+		}
+	}
+
+	// Hide each HUD once. Remember whether it was visible, so that UnblockInput does not show what
+	// the game has hidden.
+	AHUD* HUD = PC->GetHUD();
+	if (HUD && HUD != InputBlockedHUD.Get())
+	{
+		InputBlockedHUD = HUD;
+		bHasHiddenHUD = HUD->bShowHUD;
+		if (bHasHiddenHUD)
+		{
+			HUD->bShowHUD = false;
+			PC->SetVirtualJoystickVisibility(false);
+		}
 	}
 }
 
@@ -1136,8 +1187,10 @@ void UTransitionManagerSubsystem::OnWorldCleanup(UWorld* World, bool bSessionEnd
 	else if (UPostProcessTransitionEffect* Effect = bIsTransitionActive ? Cast<UPostProcessTransitionEffect>(CurrentEffect.GetObject()) : nullptr)
 	{
 		// The transition goes on unseen, so that it still completes and code waiting for that
-		// goes on. A widget effect belongs to the viewport and stays visible.
+		// goes on. There is no reason to block input in the new level then. A widget effect belongs
+		// to the viewport and stays visible.
 		Effect->Cleanup();
+		UnblockInput();
 	}
 }
 

@@ -73,8 +73,8 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 			StepIndex = 0;
 		}
 
-		// A copy, because the handlers of OnSequenceStepChanged can edit the array.
-		const FTransitionSequenceEntry Entry = CurrentSequence->Entries[StepIndex];
+		// A copy, because the handlers of OnSequenceStepChanged can change the array.
+		FTransitionSequenceEntry Entry = CurrentSequence->Entries[StepIndex];
 
 		if (!Entry.Preset)
 		{
@@ -101,6 +101,16 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 		{
 			// A handler has stopped this sequence or started another one.
 			return;
+		}
+
+		// A handler may have edited the entry it was told about. Use the edit if it can be played.
+		if (CurrentSequence->Entries.IsValidIndex(StepIndex))
+		{
+			const FTransitionSequenceEntry& Edited = CurrentSequence->Entries[StepIndex];
+			if (Edited.Preset && Edited.Preset->IsPlayable())
+			{
+				Entry = Edited;
+			}
 		}
 
 		const float SafeOverride = FMath::Max(0.0f, Entry.DurationOverride);
