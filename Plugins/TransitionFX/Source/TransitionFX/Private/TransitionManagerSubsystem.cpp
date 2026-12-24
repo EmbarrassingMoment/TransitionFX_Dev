@@ -627,8 +627,9 @@ void UTransitionManagerSubsystem::CleanupAndPoolCurrentEffect()
 }
 
 /**
- * Blocks movement and look input of the first local player, and hides the player's pawn and HUD.
- * Does nothing if input is already blocked, so the steps of a sequence can call it again.
+ * Blocks movement and look input of the first local player, and hides the player's HUD: a HUD
+ * drawn on the canvas would show on top of a post-process effect. Does nothing if input is already
+ * blocked, so the steps of a sequence can call it again.
  *
  * Uses the controller's ignore-input counters rather than SetCinematicMode: cinematic mode is one
  * switch shared with Level Sequences, so ending it here would also end the input block of a
@@ -653,25 +654,13 @@ void UTransitionManagerSubsystem::BlockInput()
 	InputBlockedController = PC;
 	InputBlockedPawn = PC->GetPawn();
 
-	// Remember only what was visible, so that UnblockInput does not show what the game has hidden.
-	HidePawn(PC->GetPawn());
-
+	// Remember the HUD only if it was visible, so that UnblockInput does not show what the game has hidden.
 	AHUD* HUD = PC->GetHUD();
 	if (HUD && HUD->bShowHUD)
 	{
 		HUD->bShowHUD = false;
 		HiddenHUD = HUD;
 		PC->SetVirtualJoystickVisibility(false);
-	}
-}
-
-/** Hides a visible pawn until UnblockInput. */
-void UTransitionManagerSubsystem::HidePawn(APawn* Pawn)
-{
-	if (Pawn && !Pawn->IsHidden())
-	{
-		Pawn->SetActorHiddenInGame(true);
-		HiddenPawn = Pawn;
 	}
 }
 
@@ -690,15 +679,9 @@ void UTransitionManagerSubsystem::UnblockInput()
 		}
 	}
 
-	if (APawn* Pawn = HiddenPawn.Get())
-	{
-		Pawn->SetActorHiddenInGame(false);
-	}
-
 	InputBlockedController.Reset();
 	InputBlockedPawn.Reset();
 	HiddenHUD.Reset();
-	HiddenPawn.Reset();
 }
 
 /** Blocks input again after the controller has possessed another pawn (a respawn), which resets its ignore-input counters. */
@@ -711,7 +694,6 @@ void UTransitionManagerSubsystem::UpdateInputBlock()
 	}
 
 	InputBlockedPawn = PC->GetPawn();
-	HidePawn(PC->GetPawn());
 
 	// Call AController's version, which reads the plain counter, in case a game class overrides it.
 	// Counting twice would leave input blocked for good.

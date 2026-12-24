@@ -296,12 +296,9 @@ private:
 
 	/**
 	 * Blocks movement and look input of the first local player for a preset with bAutoBlockInput,
-	 * and hides the player's pawn and HUD. No-op if input is already blocked.
+	 * and hides the player's HUD. The pawn stays visible. No-op if input is already blocked.
 	 */
 	void BlockInput();
-
-	/** Hides a visible pawn until UnblockInput. */
-	void HidePawn(APawn* Pawn);
 
 	/** Takes back exactly what BlockInput has done. No-op if input is not blocked. */
 	void UnblockInput();
@@ -389,9 +386,6 @@ private:
 
 	/** The HUD BlockInput has hidden. Invalid if there was none or the game had hidden it already. */
 	TWeakObjectPtr<AHUD> HiddenHUD;
-
-	/** The pawn BlockInput has hidden. Invalid if there was none or the game had hidden it already. */
-	TWeakObjectPtr<APawn> HiddenPawn;
 
 	/** Cached default fade preset to avoid runtime loading. */
 	UPROPERTY(Transient)
