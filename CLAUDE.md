@@ -78,13 +78,13 @@ The subsystem ticks as a tickable object without a world: it gets the raw frame 
 
 ### Input Blocking
 
-`BlockInput()` / `UnblockInput()` use the controller's ignore-input counters, not cinematic mode, and record what they have changed (controller, HUD), so that they undo only that. `UpdateInputBlock()` repeats the block after a respawn, which resets the counters.
+`BlockInput()` / `UnblockInput()` use the controller's ignore-input counters, not cinematic mode, and record what they have changed (controller, HUD), so that they undo only that. `UpdateInputBlock()` runs every tick and applies the block to a new controller or HUD, and again after a possession, which resets the counters (on a network client twice, see `AcknowledgedPawn`). It does not touch the counters otherwise: a game may call `SetIgnoreMoveInput(false)` to give control back early.
 
 ### Level Transition Pattern
 
 `OpenLevelWithTransition()` (the latent `OpenLevelWithTransitionAndWait` node calls it too, and only waits) works in two steps:
 1. Fade-out completes → `CompleteTransition()` queues the level, and the `Tick()` of the next frame opens it (`OpenQueuedLevel()`), so that latent nodes can fire `Completed` before the world is gone
-2. `OnPostLoadMapWithWorld()` fires → auto-reverse fade-in plays
+2. `OnPostLoadMapWithWorld()` fires → auto-reverse fade-in plays, unless `BeginPlay` of the new level (which runs before it) has already started the next level transition
 
 `PrepareAutoReverseTransition()` stores state so it survives level unload.
 
