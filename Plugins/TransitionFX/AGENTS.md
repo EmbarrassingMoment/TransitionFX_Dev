@@ -30,7 +30,7 @@ Blueprint / C++ call
 5. **Only one transition plays at a time.** Starting a new one replaces the current one. There is no replication; everything is client-local.
 6. **Custom materials must expose a scalar parameter named `Progress`.** Optional: `Invert` (scalar) and `FadeColor` (vector). Without `Progress` the transition logs an error and does not animate.
 7. **Level transitions:** use `Open Level With Transition` instead of `Open Level` + manual fades. The fade-in on the new level is automatic.
-8. **Loading screens (same level, streaming):** use `StartTransition` with `bHoldAtMax = true`, do the work, then `ReleaseHold` and play `Reverse`. Forgetting `ReleaseHold` leaves the screen black forever (recover with console `TransitionFX.ForceClear`). A hold does not cover an `Open Level`: use rule 7, or call `PrepareAutoReverseTransition` before opening the level yourself.
+8. **Loading screens (same level, streaming):** use `StartTransition` with `bHoldAtMax = true`, do the work, then `ReleaseHold` and play `Reverse`. Forgetting `ReleaseHold` leaves the screen black forever (recover with console `TransitionFX.ForceClear`). The hold of a post-process preset does not cover an `Open Level`: use rule 7, or call `PrepareAutoReverseTransition` before opening the level yourself.
 9. **Do not assume the plugin is in the project folder.** When installed from Fab it may live under the engine's `Plugins/Marketplace` folder. Check that `TransitionFX` is enabled in the project's `.uproject` or the Plugins window before debugging missing nodes.
 
 ## Blueprint nodes (`UTransitionBlueprintLibrary`, category "TransitionFX")

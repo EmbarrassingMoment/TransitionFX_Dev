@@ -35,7 +35,7 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 
 これらのノードは、遷移が完了するまで実行を待機します。遷移が完了前に停止された場合（`Stop Transition` / `Force Clear`）や開始に失敗した場合（無効なプリセットなど）、`Play Transition And Wait`、`Play Transition And Wait With Duration`、`Play Random Transition And Wait` は待機をやめて **Completed** を実行するため、Blueprint が待ち続けることはありません。
 
-ゲームのポーズ中、プリセットの `bTickWhenPaused` が有効（デフォルト）ならトランジションは再生され続けますが、Unreal はアクターの Latent ノードを更新しません。アクターで `Tick Even when Paused` を有効にしていない限り、**Completed** はポーズを解除してから実行されます。ウィジェットブループリントではポーズ中でも **Completed** が実行されます。
+ゲームのポーズ中、プリセットの `bTickWhenPaused` が有効（デフォルト）ならトランジションは再生され続けますが、Unreal はアクターの Latent ノードを更新しません。アクターがポーズ中もティックしている（`Tick Even when Paused` が有効で、ブループリントに `Event Tick` ノードがある）場合を除き、**Completed** はポーズを解除してから実行されます。ウィジェットブループリントではポーズ中でも **Completed** が実行されます。
 
 #### Play Transition And Wait
 
@@ -489,7 +489,7 @@ TransitionFXは、遷移を自動再生するだけでなく、手動でタイ�
 
 2.  **バックグラウンド処理 (Load Level / Spawn Actors)**
     *   画面が隠れている間に、レベルのストリーミングやアクターのスポーンなど、プレイヤーに見せたくない処理を行います。
-    *   `Open Level` で別のレベルへ切り替える場合は、代わりに `Open Level With Transition` を使ってください。ホールドは新しいレベルに引き継がれません（[エフェクトが消えるタイミング](#エフェクトが消えるタイミング)を参照）。
+    *   `Open Level` で別のレベルへ切り替える場合は、代わりに `Open Level With Transition` を使ってください。PostProcess のプリセットのホールドは新しいレベルに引き継がれません（[エフェクトが消えるタイミング](#エフェクトが消えるタイミング)を参照）。
 
 3.  **フェードイン (Fade Back In)**
     *   ロード処理が完了したら、`ReverseTransition`（または `InvertTransition`）を呼び出します。`ReleaseHold` を呼んでから同じフレーム内で Reverse のトランジション（`Mode: Reverse` の `Play Transition And Wait` など）を開始する方法でも構いません。

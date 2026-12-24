@@ -35,7 +35,7 @@ Primary functionality is provided via `UTransitionBlueprintLibrary`, implemented
 
 These nodes wait for the transition to complete before proceeding. If the transition is stopped before it completes (`Stop Transition` / `Force Clear`) or fails to start (for example, an invalid preset), `Play Transition And Wait`, `Play Transition And Wait With Duration` and `Play Random Transition And Wait` stop waiting and fire **Completed** anyway, so the Blueprint never waits forever.
 
-While the game is paused, a transition keeps playing if its preset has `bTickWhenPaused` (the default), but Unreal does not update the latent nodes of actors: their **Completed** fires after unpausing, unless the actor has `Tick Even when Paused` enabled. In widget Blueprints **Completed** also fires during the pause.
+While the game is paused, a transition keeps playing if its preset has `bTickWhenPaused` (the default), but Unreal does not update the latent nodes of actors: their **Completed** fires after unpausing, unless the actor ticks during the pause (`Tick Even when Paused` enabled and an `Event Tick` node in the Blueprint). In widget Blueprints **Completed** also fires during the pause.
 
 #### Play Transition And Wait
 
@@ -489,7 +489,7 @@ TransitionFX provides the ability to manually control transition timing, which i
 
 2.  **Background Processing (Load Level / Spawn Actors)**
     *   While the screen is hidden, perform tasks you don't want the player to see, such as streaming levels or spawning actors.
-    *   To change to another level with `Open Level`, use `Open Level With Transition` instead: the hold does not carry over to the new level (see [When the Effect Is Removed](#when-the-effect-is-removed)).
+    *   To change to another level with `Open Level`, use `Open Level With Transition` instead: the hold of a post-process preset does not carry over to the new level (see [When the Effect Is Removed](#when-the-effect-is-removed)).
 
 3.  **Fade Back In**
     *   Once loading is complete, call `ReverseTransition` (or `InvertTransition`). Alternatively, call `ReleaseHold` and then start a Reverse transition in the same frame (e.g., `Play Transition And Wait` with `Mode: Reverse`).
