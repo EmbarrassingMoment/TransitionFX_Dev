@@ -152,7 +152,8 @@ public:
 	 * the level is opened without a transition and an error is logged.
 	 * Stopping (StopTransition / ForceClear) or replacing (StartTransition) the fade-out
 	 * before it completes cancels the level transition: the level is not opened and no
-	 * fade-in plays on the next level load.
+	 * fade-in plays on the next level load. ReverseTransition and InvertTransition do not
+	 * cancel it. A repeated call for the level that is already being opened is ignored.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX", meta = (WorldContext = "WorldContextObject"))
 	void OpenLevelWithTransition(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration = 1.0f);
@@ -403,7 +404,7 @@ private:
 	/** Whether to automatically play a reverse transition when a new level finishes loading. */
 	bool bAutoReverseOnLevelLoad = false;
 
-	/** The name of the level to open after the fade-out completes. */
+	/** The level of the level transition in progress (bIsLevelFadeOutPending or bIsLevelOpenQueued). */
 	FName PendingLevelName;
 
 	/** The duration to use for the pending level transition. */
@@ -414,31 +415,29 @@ private:
 	TObjectPtr<UTransitionPreset> PendingPreset;
 
 	/**
-	 * Whether the fade-out of a level transition (OpenLevelWithTransition or
-	 * OpenLevelWithTransitionAndWait) has started and its level has not been opened yet.
-	 * Stopping, replacing or force-clearing that fade-out before it completes cancels the
-	 * level transition (see CancelPendingLevelTransition).
+	 * Whether the fade-out of a level transition has started and has not completed yet.
+	 * Stopping, replacing or force-clearing it cancels the level transition (see
+	 * CancelPendingLevelTransition).
 	 */
 	bool bIsLevelFadeOutPending = false;
 
-	/**
-	 * Starts the fade-out of a level transition: replaces the current transition or sequence
-	 * (which cancels a previous level transition still fading out), prepares the auto-reverse
-	 * fade-in for the next level load, and marks the fade-out as pending. When
-	 * bOpenLevelWhenFadedOut is true, OnLevelTransitionFadeOutFinished opens LevelName once
-	 * the fade-out completes; otherwise the caller (the latent action) opens it.
-	 */
-	void StartLevelFadeOut(FName LevelName, UTransitionPreset* Preset, float Duration, bool bOpenLevelWhenFadedOut);
+	/** Whether PendingLevelName is to be opened by the next frame's Tick. Only ForceClear or another level transition cancels it. */
+	bool bIsLevelOpenQueued = false;
+
+	/** GFrameCounter when bIsLevelOpenQueued was set (see OpenQueuedLevel). */
+	uint64 LevelOpenQueuedFrame = 0;
+
+	/** Has LevelName opened by the next frame's Tick. */
+	void QueueLevelOpen(FName LevelName);
+
+	/** Opens the queued level once the frame it was queued in is over. */
+	void OpenQueuedLevel();
 
 	/**
 	 * Drops the pending level transition: its level is not opened, and no auto-reverse fade-in
 	 * plays on the next level load (this includes one prepared with PrepareAutoReverseTransition).
 	 */
 	void CancelPendingLevelTransition();
-
-	/** Callback fired when the fade-out phase of a level transition completes. Opens the pending level. */
-	UFUNCTION()
-	void OnLevelTransitionFadeOutFinished();
 
 	/** Callback fired after a new level is loaded. Triggers the auto-reverse fade-in if configured. */
 	void OnPostLoadMapWithWorld(UWorld* LoadedWorld);

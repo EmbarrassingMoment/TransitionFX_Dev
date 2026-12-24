@@ -118,6 +118,7 @@ void UTransitionManagerSubsystem::Deinitialize()
 void UTransitionManagerSubsystem::Tick(float DeltaTime)
 {
 	UpdateInputBlock();
+	OpenQueuedLevel();
 
 	if (!bIsTransitionActive || !CurrentPreset || IsFrozenByPause())
 	{
@@ -233,6 +234,12 @@ void UTransitionManagerSubsystem::CompleteTransition()
 {
 	bHasCompleted = true;
 
+	// From here on, stopping or replacing the transition no longer cancels the level transition.
+	if (bIsLevelFadeOutPending)
+	{
+		QueueLevelOpen(PendingLevelName);
+	}
+
 	const uint32 Serial = TransitionSerial;
 	OnTransitionCompleted.Broadcast();
 
@@ -274,10 +281,13 @@ float UTransitionManagerSubsystem::LimitDeltaTime(float DeltaTime) const
 	return (GFrameCounter <= PlaybackStartFrame + 1) ? 0.0f : TransitionFXConfig::MaxTickDeltaTime;
 }
 
-/** Ticks while a transition is playing, and while input is blocked (which lasts as long as a covering effect stays on screen). */
+/**
+ * Ticks while a transition is playing, while input is blocked (which lasts as long as a covering
+ * effect stays on screen), and while a level is about to be opened.
+ */
 bool UTransitionManagerSubsystem::IsTickable() const
 {
-	return bIsTransitionActive || InputBlockedController.IsValid();
+	return bIsTransitionActive || InputBlockedController.IsValid() || bIsLevelOpenQueued;
 }
 
 /**
@@ -324,15 +334,17 @@ void UTransitionManagerSubsystem::AsyncLoadTransitionPresets(const TArray<TSoftO
 }
 
 /**
- * Orchestrates a "Fade Out -> Open Level -> Fade In" sequence.
- * Stores level transition state and binds the fade-out completion callback.
+ * Orchestrates a "Fade Out -> Open Level -> Fade In" sequence: starts the fade-out and prepares the
+ * fade-in. CompleteTransition queues the level once the fade-out has completed.
  */
 void UTransitionManagerSubsystem::OpenLevelWithTransition(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration)
 {
-	if (IsSequencePlaying())
+	// A repeated request (e.g. a double click on a button that the fade-out does not cover) must
+	// not start the fade-out again.
+	if ((bIsLevelFadeOutPending || bIsLevelOpenQueued) && PendingLevelName == LevelName)
 	{
-		UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransition called while a sequence is playing. Cancelling sequence."));
-		StopSequence();
+		UE_LOG(LogTransitionFX, Log, TEXT("OpenLevelWithTransition: The level transition to '%s' is already in progress. Ignoring the repeated request."), *LevelName.ToString());
+		return;
 	}
 
 	if (!Preset)
@@ -341,66 +353,69 @@ void UTransitionManagerSubsystem::OpenLevelWithTransition(const UObject* WorldCo
 		Preset = GetDefaultFadePreset();
 	}
 
+	if (IsSequencePlaying())
+	{
+		UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransition called while a sequence is playing. Cancelling sequence."));
+	}
+
+	// Replace the current transition, sequence or level transition before recording the new one.
+	// The new effect is created in this same frame, so no frame exposes the scene.
+	if (bIsLevelFadeOutPending || bIsLevelOpenQueued)
+	{
+		CancelPendingLevelTransition();
+	}
+	StopTransition();
+
 	// Without a playable preset the fade-out could never start (or complete), so the level
-	// would never open. Open it right away instead of failing the level change.
+	// would never open. Open it without a transition instead of failing the level change.
 	if (!Preset || !Preset->IsPlayable())
 	{
 		UE_LOG(LogTransitionFX, Error, TEXT("OpenLevelWithTransition: No playable preset (the default fade preset could not be loaded, or the preset has no TransitionMaterial or EffectClass). Opening '%s' without a transition."), *LevelName.ToString());
-		UGameplayStatics::OpenLevel(this, LevelName);
+		QueueLevelOpen(LevelName);
 		return;
 	}
 
-	StartLevelFadeOut(LevelName, Preset, Duration, /*bOpenLevelWhenFadedOut=*/true);
-}
-
-/** Records the pending level transition and starts its fade-out. Shared by both OpenLevelWithTransition paths. */
-void UTransitionManagerSubsystem::StartLevelFadeOut(FName LevelName, UTransitionPreset* Preset, float Duration, bool bOpenLevelWhenFadedOut)
-{
-	// Replace the current sequence / transition before recording the new level transition.
-	// StartTransition would otherwise stop it internally, after the state below is set, and
-	// StopTransition would take that for a cancelled fade-out. Stopping here still cancels a
-	// previous level transition whose fade-out is playing, and the new effect is created in
-	// this same frame, so no frame exposes the scene.
-	if (IsSequencePlaying())
-	{
-		UE_LOG(LogTransitionFX, Warning, TEXT("Level transition started while a sequence is playing. Cancelling sequence."));
-		StopSequence();
-	}
-	if (bIsTransitionActive || bIsCoveringScreen)
-	{
-		StopTransition();
-	}
-
 	PendingLevelName = LevelName;
-	PendingPreset = Preset;
-	PendingDuration = Duration;
-	bAutoReverseOnLevelLoad = true;
 	bIsLevelFadeOutPending = true;
-
-	// Ensure we don't have stale bindings
-	OnTransitionCompleted.RemoveDynamic(this, &UTransitionManagerSubsystem::OnLevelTransitionFadeOutFinished);
-	if (bOpenLevelWhenFadedOut)
-	{
-		OnTransitionCompleted.AddDynamic(this, &UTransitionManagerSubsystem::OnLevelTransitionFadeOutFinished);
-	}
-
-	float PlaySpeed = TransitionFXConfig::CalculatePlaySpeed(Preset->DefaultDuration, Duration);
+	PrepareAutoReverseTransition(Preset, Duration);
 
 	// Start Fade Out (Forward, Invert=False)
-	StartTransition(Preset, ETransitionMode::Forward, PlaySpeed, false);
+	StartTransition(Preset, ETransitionMode::Forward, TransitionFXConfig::CalculatePlaySpeed(Preset->DefaultDuration, Duration), false);
 }
 
-/** Clears the pending level transition state and the one-shot fade-out binding. */
+/** Has the level opened by the Tick of the next frame. */
+void UTransitionManagerSubsystem::QueueLevelOpen(FName LevelName)
+{
+	PendingLevelName = LevelName;
+	bIsLevelFadeOutPending = false;
+	bIsLevelOpenQueued = true;
+	LevelOpenQueuedFrame = GFrameCounter;
+}
+
+/**
+ * Opens the queued level, one frame after it was queued. Travel destroys this world at the start of
+ * the frame after OpenLevel, so OpenLevelWithTransitionAndWait needs that frame to fire Completed.
+ */
+void UTransitionManagerSubsystem::OpenQueuedLevel()
+{
+	if (bIsLevelOpenQueued && GFrameCounter > LevelOpenQueuedFrame)
+	{
+		// The auto-reverse fade-in stays prepared for the next level load.
+		bIsLevelOpenQueued = false;
+		UGameplayStatics::OpenLevel(this, PendingLevelName);
+	}
+}
+
+/** Clears the pending level transition state. */
 void UTransitionManagerSubsystem::CancelPendingLevelTransition()
 {
-	if (bIsLevelFadeOutPending)
+	if (bIsLevelFadeOutPending || bIsLevelOpenQueued)
 	{
-		UE_LOG(LogTransitionFX, Log, TEXT("TransitionFX: Level transition to '%s' cancelled because its fade-out was stopped or replaced before it completed."), *PendingLevelName.ToString());
+		UE_LOG(LogTransitionFX, Warning, TEXT("TransitionFX: Level transition to '%s' cancelled because it was stopped or replaced before the level was opened."), *PendingLevelName.ToString());
 	}
 
-	OnTransitionCompleted.RemoveDynamic(this, &UTransitionManagerSubsystem::OnLevelTransitionFadeOutFinished);
-
 	bIsLevelFadeOutPending = false;
+	bIsLevelOpenQueued = false;
 	bAutoReverseOnLevelLoad = false;
 	PendingLevelName = NAME_None;
 	PendingPreset = nullptr;
@@ -413,26 +428,6 @@ void UTransitionManagerSubsystem::PrepareAutoReverseTransition(UTransitionPreset
 	PendingPreset = Preset;
 	PendingDuration = Duration;
 	bAutoReverseOnLevelLoad = true;
-}
-
-/** One-shot callback that opens the pending level after the fade-out transition completes. */
-void UTransitionManagerSubsystem::OnLevelTransitionFadeOutFinished()
-{
-	// One-shot callback
-	OnTransitionCompleted.RemoveDynamic(this, &UTransitionManagerSubsystem::OnLevelTransitionFadeOutFinished);
-
-	// An OnTransitionCompleted handler that ran before this one may have force-cleared the
-	// level transition during the same broadcast.
-	if (!bIsLevelFadeOutPending)
-	{
-		return;
-	}
-
-	// The level is being opened, so stopping the (now covering) effect no longer cancels the
-	// level transition; the auto-reverse fade-in stays prepared for the next level load.
-	bIsLevelFadeOutPending = false;
-
-	UGameplayStatics::OpenLevel(this, PendingLevelName);
 }
 
 /** Called after a new level is loaded. Triggers the auto-reverse fade-in if one was prepared. */
@@ -1021,9 +1016,9 @@ void UTransitionManagerSubsystem::EndTransition()
 	// Stopping the fade-out of a level transition before it completes (directly, or through
 	// StartTransition replacing it) cancels the level transition; otherwise the next transition
 	// to complete would open the stale level. Once the fade-out has completed, the level is
-	// being opened, and stopping its covering effect (e.g. from OnWorldCleanup during that
-	// level travel) must keep the auto-reverse fade-in.
-	if (bIsLevelFadeOutPending && !bHasCompleted)
+	// being opened (bIsLevelOpenQueued), and stopping its covering effect (e.g. from
+	// OnWorldCleanup during that level travel) must keep the auto-reverse fade-in.
+	if (bIsLevelFadeOutPending)
 	{
 		CancelPendingLevelTransition();
 	}
