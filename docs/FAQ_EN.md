@@ -22,11 +22,13 @@ Check the following in order. Items 2–4 can be checked without playing: right-
 2. **Material is not assigned:** Open your `TransitionPreset` data asset and confirm that `Transition Material` is set. If the material is missing, the transition will not render.
 3. **`Progress` parameter is missing from the material:** All transition materials require a scalar parameter named `Progress`. If it does not exist, the effect will not animate (an error is output to the log).
 4. **Effect Class is not set:** Confirm that `Effect Class` is set to `PostProcessTransitionEffect` or `WidgetTransitionEffect` (or your custom effect class). New presets start with `PostProcessTransitionEffect`, so this only happens when the field was cleared. If it is not set, the transition does not start and an error naming the preset is logged. `WidgetTransitionEffect` requires a UI-domain material (`MI_Widget_*`); a PostProcess material will not render on the widget layer.
-5. **Post Process settings conflict:** If your project already uses a Post Process Volume with extreme settings, it may visually interfere. Check the `Priority` value in the preset (default: 1000).
+5. **Post Process settings conflict:** If your project already uses a Post Process Volume with extreme settings, it may visually interfere. Check the `Priority` value in the preset (default: 1000): it must be higher than the priority of your own volumes.
 
 ### Q: The transition freezes when the game is paused.
 
-Set `bTickWhenPaused` to `true` in your `TransitionPreset`. By default, this is `false`, meaning the transition stops ticking when the game is paused. If you use transitions on a pause menu, you must enable this flag.
+Check `bTickWhenPaused` in your `TransitionPreset`. It is `true` by default; when it is `false`, the transition stops while the game is paused and continues afterwards.
+
+If the transition plays but the nodes after `Play Transition And Wait` do not run, the node is waiting in an actor or a Level Blueprint: Unreal does not update their latent nodes while the game is paused, so `Completed` fires after unpausing. In a widget Blueprint the node also finishes during the pause. In an actor, enable `Tick Even when Paused`, or bind to `OnTransitionCompleted`, which fires during the pause as well.
 
 ### Q: The transition plays behind my UMG widgets / HUD.
 
@@ -53,14 +55,20 @@ TransitionFX's own pickers always list the plugin's content: the `TransitionPres
 
 ### Q: How does auto input blocking work during transitions?
 
-When `bAutoBlockInput` is `true` in the preset (the default), the subsystem calls `SetCinematicMode(true)` on the player controller when the transition starts, which disables player input and hides the cursor. When the transition completes (or `ForceClear` is called), cinematic mode is released. This means:
-- Input is blocked automatically — no additional Blueprint logic is needed.
-- If the transition is interrupted via `StopTransition`, input is also unblocked.
-- If the transition is interrupted via `ForceClear`, input is forcefully unblocked regardless of settings.
+When `bAutoBlockInput` is `true` in the preset (the default), the subsystem makes the first local player's controller ignore movement and look input (`SetIgnoreMoveInput` / `SetIgnoreLookInput`) when the transition starts, and hides the player's HUD (`AHUD`) and virtual joystick. Both are undone when the effect leaves the screen: a completed Fade Out that still covers the screen keeps input blocked. This means:
+- No additional Blueprint logic is needed. `StopTransition` and `ForceClear` unblock input as well.
+- Only movement and look input is ignored. Other input, such as jump or fire actions and clicks on UI widgets, still arrives, and the mouse cursor is not changed. To stop those too, disable your buttons or call `Disable Input` from `OnTransitionStarted`.
+- The player's pawn stays visible, and UMG widgets are not hidden.
+- What your game has blocked or hidden itself, for example in a cutscene, stays that way after the transition.
 
 ### Q: Does TransitionFX work with ServerTravel / seamless travel?
 
-TransitionFX runs as a **GameInstance Subsystem**, so the subsystem itself survives level transitions including `ServerTravel`. However, the automatic fade-in mechanism (`PostLoadMapWithWorld`) is designed for `OpenLevel`-based transitions. For `ServerTravel`, you will need to manually trigger the fade-in on the client side after the travel completes. Bind to `OnPostLoadMapWithWorld` or use a game-specific callback to call `StartTransition` in Reverse mode.
+TransitionFX runs as a **GameInstance Subsystem**, so the subsystem itself survives level transitions including `ServerTravel`. `OpenLevelWithTransition` always calls `Open Level`, so for `ServerTravel` build the transition from its parts, on every client:
+
+1. Play a Fade Out.
+2. Before the travel starts, call `PrepareAutoReverseTransition(Preset, Duration)`. It plays the fade-in as soon as the next level has loaded.
+
+The fade-in is triggered by `PostLoadMapWithWorld`, which the engine also fires at the end of a seamless travel. During a seamless travel, the transition map is visible between the two fades. This has not been tested in a multiplayer session.
 
 ### Q: How does the object pooling system work?
 
@@ -81,12 +89,11 @@ GameInstance Subsystems persist across level transitions. This is essential beca
 ### Q: What modules does TransitionFX depend on?
 
 The runtime module (`TransitionFX`) depends on:
-- `Core`, `CoreUObject`, `Engine`, `InputCore` — Standard engine modules
-- `UMG`, `Slate`, `SlateCore` — UI framework (for input blocking via CinematicMode)
-- `RenderCore` — Rendering utilities (for material/post-process operations)
-- `DeveloperSettings` — Configuration support
+- `Core`, `CoreUObject`, `Engine` — Standard engine modules
+- `Slate`, `SlateCore` — UI framework (for the widget-layer overlay)
+- `DeveloperSettings` — Project settings
 
-The editor module (`TransitionFXEditor`) additionally depends on `UnrealEd`, `EditorStyle`, and related editor modules.
+The editor module (`TransitionFXEditor`) additionally depends on `UnrealEd` and related editor modules.
 
 No third-party dependencies are required.
 
@@ -115,9 +122,8 @@ Use the `Override Params` pin on `Play Transition And Wait` (or `StartTransition
 | Split | `Angle` | Scalar (float) | Split direction angle |
 | Tiles / Polka Dots / Checkerboard / Random Tiles | `GridSize` | Scalar (float) | Number of grid cells / dots |
 | Blinds | `SplitCount` | Scalar (float) | Number of stripes |
-| Spiral | `Spin` | Scalar (float) | Rotation intensity |
+| Spiral | `SpinAmount` | Scalar (float) | Rotation intensity |
 | Flower Iris | `Points` | Scalar (float) | Number of petals |
-| Random Tiles | `RandomDelay` | Scalar (float) | Random per-tile delay amount |
 | Wavy Curtain | `Frequency` | Scalar (float) | Wave frequency |
 | Texture Mask | `MaskTexture` | Texture | Custom grayscale mask |
 

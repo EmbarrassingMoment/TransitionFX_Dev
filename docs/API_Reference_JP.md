@@ -21,6 +21,12 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 
 どちらの場合も、完了後は `Is Transition Playing` が false、`Is Current Transition Finished` が true を返します。
 
+`Reverse Transition` / `Invert Transition` で再開できるのは、`Forward` で再生したフェードアウトです。Invert ありの `Reverse` で覆った画面は進行度がすでに 0 なので、見えるようにするには新しいトランジション（Invert ありの `Forward` など）を開始してください。
+
+トランジションが画面を覆っている間に自分でレベルを開く（`Open Level`）と、新しいレベルは覆われていない状態で始まります。`Open Level With Transition` を使うか、レベルを開く前に `Prepare Auto Reverse Transition` を呼んで自動フェードインを準備してください。新しいレベルでも画面に残るのは、再生中またはホールド中のウィジェットレイヤー版トランジションだけです。
+
+`Remove All Widgets` は、ウィジェットレイヤー版トランジションのオーバーレイも取り除きます。次のトランジションからは再び表示されます。
+
 ## 2. ブループリントAPI (Blueprint API Reference)
 
 主な機能は `UTransitionBlueprintLibrary` を通じて提供され、レイテントアクション（Latent Action）として実装されています。
@@ -28,6 +34,8 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 ### レイテントアクション (Latent Action Nodes)
 
 これらのノードは、遷移が完了するまで実行を待機します。遷移が完了前に停止された場合（`Stop Transition` / `Force Clear`）や開始に失敗した場合（無効なプリセットなど）、`Play Transition And Wait`、`Play Transition And Wait With Duration`、`Play Random Transition And Wait` は待機をやめて **Completed** を実行するため、Blueprint が待ち続けることはありません。
+
+ゲームのポーズ中、プリセットの `bTickWhenPaused` が有効（デフォルト）ならトランジションは再生され続けますが、Unreal はアクターの Latent ノードを更新しません。アクターで `Tick Even when Paused` を有効にしていない限り、**Completed** はポーズを解除してから実行されます。ウィジェットブループリントではポーズ中でも **Completed** が実行されます。
 
 #### Play Transition And Wait
 
@@ -90,7 +98,7 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 | **Override Params** | Input | マテリアルパラメータを動的に上書きするための構造体 (`FTransitionParameters`)。 |
 
 #### Stop Transition
-現在再生中の遷移を停止します。完了したフェードアウトが画面を覆ったまま残っている場合は、そのエフェクトを取り除きます。入力は元に戻り、`OnTransitionCompleted` は発火しません。`Open Level With Transition` / `Open Level With Transition And Wait` のフェードアウトを完了前に停止すると、そのレベル遷移はキャンセルされます（レベル遷移ノードを参照）。
+現在再生中の遷移を停止します。完了したフェードアウトが画面を覆ったまま残っている場合は、そのエフェクトを取り除きます。入力は元に戻り、`OnTransitionCompleted` は発火しません。再生中のシーケンスも一緒に停止し、`OnSequenceCompleted` は発火しません。`Open Level With Transition` / `Open Level With Transition And Wait` のフェードアウトを完了前に停止すると、そのレベル遷移はキャンセルされます（レベル遷移ノードを参照）。
 
 #### Force Clear
 すべての遷移状態を強制的にクリアし、入力をリセットします。再生中のシーケンスと保留中のレベル遷移（次のレベルロード時に予定された自動フェードインを含む）もキャンセルします。緊急停止やリセットに使用します。
@@ -154,7 +162,11 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 
 フェードアウトを完了前に停止した場合（`Stop Transition` / `Force Clear`）や、別の遷移（`Start Transition`、Play Transition 系や Quick Fade 系のノード、別のレベル遷移）で置き換えた場合は、レベル遷移がキャンセルされます。レベルは開かれず、次のレベルロード時のフェードインも再生されず、シーケンスもすぐに再生できるようになります。フェードアウトが完了した後は、通常どおりレベルが開かれます。
 
-*注: 内部的に、自動フェードインは `Reverse` モードではなく `Forward` モード + `bInvert=true` を使用します。視覚的な結果は同等です。*
+`Reverse Transition` と `Invert Transition` ではレベル遷移は**キャンセルされません**。反転したトランジションが完了した時点でレベルが開きます。キャンセルするには `Stop Transition` を使ってください。すでに開こうとしているレベルに対してもう一度呼び出した場合（ボタンのダブルクリックなど）は無視されます。
+
+ゲームのポーズ中でもフェードアウトは再生され、レベルも開きます。
+
+*注: 自動フェードインは `Reverse` モードではなく `Forward` モード + `bInvert=true` を使用します。シーンは、フェードアウトで覆われた順に見えるようになります。Iris の場合は中央から穴が開きます（`Reverse` では円が中央へ縮みます）。[トランジションモード](../README.ja.md#トランジションモード-forward--reverse--invert)を参照してください。*
 
 | ピン名 | タイプ | 説明 |
 | :--- | :--- | :--- |
@@ -164,7 +176,7 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 | **Duration** | Input | 遷移の持続時間（フェードアウトとフェードインの両方に適用）。デフォルト: 1.0。 |
 
 #### Open Level With Transition And Wait
-遷移（フェードアウト）を再生し、完了を待ってから指定されたレベルを開きます。新レベルでは自動的にリバース遷移（フェードイン）が再生されます。`Preset` が null の場合は `DA_FadeToBlack` を使用し、再生可能なプリセットがない場合は遷移なしでただちにレベルを開いてエラーをログ出力し、**Completed** を実行します。フェードアウトが完了前に停止または置き換えられた場合（`Open Level With Transition` と同じ条件）は、レベルを開かず、自動フェードインもキャンセルし、警告をログ出力して **Completed** を実行します。
+遷移（フェードアウト）を再生し、完了を待ってから指定されたレベルを開きます。新レベルでは自動的にリバース遷移（フェードイン）が再生されます。`Preset` が null の場合は `DA_FadeToBlack` を使用し、再生可能なプリセットがない場合は遷移なしでレベルを開いてエラーをログ出力し、**Completed** を実行します。フェードアウトが完了前に停止または置き換えられた場合（`Open Level With Transition` と同じ条件）は、レベルを開かず、自動フェードインもキャンセルし、警告をログ出力して **Completed** を実行します。
 
 | ピン名 | タイプ | 説明 |
 | :--- | :--- | :--- |
@@ -172,7 +184,7 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 | **Level Name** | Input | 開くレベルの名前。 |
 | **Preset** | Input | 使用する遷移プリセット。 |
 | **Duration** | Input | 遷移の持続時間（フェードアウトとフェードインの両方に適用）。 |
-| **Completed** | Output | フェードアウトが完了し `OpenLevel` が呼ばれた後、またはレベル遷移がキャンセルされたとき（この場合レベルは開かれません）に実行されます。 |
+| **Completed** | Output | フェードアウトが完了したとき（レベルが開く直前）、またはレベル遷移がキャンセルされたとき（この場合レベルは開かれません）に実行されます。それより前にノードを呼んだオブジェクトが破棄されても、レベルは開かれます。 |
 
 ### ユーティリティノード (Utility Nodes)
 
@@ -228,7 +240,7 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 | **Presets** | Input | プリロードするトランジションプリセットの配列。 |
 
 #### Async Load Transition Presets
-ソフトオブジェクト参照からプリセットを非同期にロードし、シェーダーのウォームアップを行います。`TransitionManagerSubsystem` で利用可能です。
+ソフトオブジェクト参照からプリセットを非同期にロードし、シェーダーのウォームアップを行います。null の参照は読み飛ばします。ロード後にプリセットをメモリに保持し続けることはないため、再生する予定のものにはハード参照を持ってください。`TransitionManagerSubsystem` で利用可能です。
 
 | ピン名 | タイプ | 説明 |
 | :--- | :--- | :--- |
@@ -291,7 +303,7 @@ void StartTransition(
 ```
 
 #### StopTransition
-現在の遷移を停止します。完了した遷移が画面を覆ったまま残っている場合は、そのエフェクトを取り除きます。入力を元に戻し、`OnTransitionCompleted` はブロードキャストしません。レベル遷移のフェードアウトを完了前に停止すると、そのレベル遷移はキャンセルされます。
+現在の遷移を停止します。完了した遷移が画面を覆ったまま残っている場合は、そのエフェクトを取り除きます。入力を元に戻し、再生中のシーケンスも停止します。`OnTransitionCompleted` と `OnSequenceCompleted` はブロードキャストしません。レベル遷移のフェードアウトを完了前に停止すると、そのレベル遷移はキャンセルされます。
 
 ```cpp
 void StopTransition();
@@ -354,14 +366,14 @@ void ForceClear();
 ```
 
 #### OpenLevelWithTransition
-「フェードアウト → レベルオープン → フェードイン」のシーケンスを処理します。レベル遷移をまたいで状態が維持されます。サブシステムの Blueprint ノードとしても呼び出せます。`Preset` が null の場合は `GetDefaultFadePreset()` を使用し、再生可能なプリセットがない場合は遷移なしでレベルを開いてエラーをログ出力します。フェードアウトを完了前に停止（`StopTransition` / `ForceClear`）または置き換え（`StartTransition`）た場合はレベル遷移がキャンセルされ、レベルは開かれず、次のレベルロード時のフェードインも再生されません。
+「フェードアウト → レベルオープン → フェードイン」のシーケンスを処理します。レベル遷移をまたいで状態が維持されます。サブシステムの Blueprint ノードとしても呼び出せます。`Preset` が null の場合は `GetDefaultFadePreset()` を使用し、再生可能なプリセットがない場合は遷移なしでレベルを開いてエラーをログ出力します。フェードアウトを完了前に停止（`StopTransition` / `ForceClear`）または置き換え（`StartTransition`）た場合はレベル遷移がキャンセルされ、レベルは開かれず、次のレベルロード時のフェードインも再生されません。`ReverseTransition` / `InvertTransition` ではキャンセルされません。すでに開こうとしているレベルに対する繰り返しの呼び出しは無視されます。
 
 ```cpp
 void OpenLevelWithTransition(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration = 1.0f);
 ```
 
 #### PrepareAutoReverseTransition
-次のレベルロード時に自動リバース遷移を行うようサブシステムを準備します。即座に遷移を開始することはありません。サブシステムの Blueprint ノードとしても呼び出せます。
+次のレベルロード時に自動リバース遷移を行うようサブシステムを準備します。即座に遷移を開始することはありません。自分でレベルを開くとき（`OpenLevel`、`ServerTravel`）に使います。完了したフェードアウトやホールド中のトランジションで覆った状態で、レベルを開く前に呼んでください。サブシステムの Blueprint ノードとしても呼び出せます。
 
 ```cpp
 void PrepareAutoReverseTransition(UTransitionPreset* Preset, float Duration = 1.0f);
@@ -422,7 +434,7 @@ static UTransitionManagerSubsystem* GetTransitionManager(const UObject* WorldCon
 ## 4. 高度な機能 (Advanced Features)
 
 ### 非同期ロード (Async Loading)
-`AsyncLoadTransitionPresets` を使用すると、ソフトオブジェクト参照 (`TSoftObjectPtr`) のリストを使用してプリセットを非同期にロードし、シェーダーのプリロードを行うことができます。
+`AsyncLoadTransitionPresets` を使用すると、ソフトオブジェクト参照 (`TSoftObjectPtr`) のリストを使用してプリセットを非同期にロードし、シェーダーのプリロードを行うことができます。null の参照は読み飛ばされ、`OnComplete` は必ず 1 回発火します。サブシステムはプリセットをロードしたまま保持しないので、後で再生する場合は `UPROPERTY` に保存してください。
 
 ```cpp
 void AsyncLoadTransitionPresets(const TArray<TSoftObjectPtr<UTransitionPreset>>& SoftPresets, FTransitionPreloadCompleteDelegate OnComplete);
@@ -476,7 +488,8 @@ TransitionFXは、遷移を自動再生するだけでなく、手動でタイ�
     *   画面がエフェクトで覆われ、進行度が 1.0 で停止します（`OnTransitionHoldStarted` が発火）。
 
 2.  **バックグラウンド処理 (Load Level / Spawn Actors)**
-    *   画面が隠れている間に、レベルのロードやアクターのスポーンなど、プレイヤーに見せたくない処理を行います。
+    *   画面が隠れている間に、レベルのストリーミングやアクターのスポーンなど、プレイヤーに見せたくない処理を行います。
+    *   `Open Level` で別のレベルへ切り替える場合は、代わりに `Open Level With Transition` を使ってください。ホールドは新しいレベルに引き継がれません（[エフェクトが消えるタイミング](#エフェクトが消えるタイミング)を参照）。
 
 3.  **フェードイン (Fade Back In)**
     *   ロード処理が完了したら、`ReverseTransition`（または `InvertTransition`）を呼び出します。`ReleaseHold` を呼んでから同じフレーム内で Reverse のトランジション（`Mode: Reverse` の `Play Transition And Wait` など）を開始する方法でも構いません。

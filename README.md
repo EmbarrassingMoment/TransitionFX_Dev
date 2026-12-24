@@ -108,8 +108,8 @@ You can also choose `Miscellaneous` > `Data Asset` and pick the `Transition Pres
 *   **bOverrideTransitionColor / TransitionColor:** (Optional) Enable to give this preset its own transition color, such as fade-to-white, without passing an override on every call. The color is applied to the material's `FadeColor` parameter, and a color passed in `Override Params` at the call site still takes precedence.
 *   **Default Duration:** Set duration in seconds (e.g., `1.0`).
 *   **Easing Type / Progress Curve:** Choose an easing function (default: `Linear`). The `Progress Curve` slot appears only when `Easing Type` is `Custom Curve`; assign your own Float Curve there. See [Transition Timing & Easing](#transition-timing--easing).
-*   **bAutoBlockInput:** Set to `True` to automatically disable player input during the transition.
-*   **bTickWhenPaused:** Set to `True` to allow the transition to play even when the game is paused.
+*   **bAutoBlockInput:** Set to `True` to ignore the player's movement and look input during the transition (default: `True`). The HUD is hidden as well. Clicks on UI widgets are not blocked.
+*   **bTickWhenPaused:** Set to `True` to allow the transition to play even when the game is paused (default: `True`).
 *   **Priority:** PostProcess volume priority (default: `1000`). Used only by `PostProcessTransitionEffect`; widget-layer presets use `WidgetZOrder` instead.
 *   **Widget ZOrder:** Z-order of the full-screen overlay (default: `10000`). Used only by `WidgetTransitionEffect`.
 *   **Audio:** (Optional) Assign a Sound asset to play. Includes Volume and Pitch controls.
@@ -171,14 +171,23 @@ You can bind to the following events in the `TransitionManagerSubsystem`:
 
 The `Invert` flag flips which area of the screen is covered — it is **not** the same as `Reverse` (which reverses playback direction).
 
-> All previews below use the **Iris** effect with `Mode: Forward` to isolate the effect of the Invert flag.
+> Both previews below use the **Box** effect with `Mode: Forward` to isolate the effect of the Invert flag.
 
 | Invert | Behavior | Preview |
 | :--- | :--- | :--- |
-| **Off** (default) | The effect shape **covers** the screen (closes inward). Standard Fade Out. | ![Forward Invert Off](docs/images/forward_invert_off.webp) |
-| **On** | The effect shape **reveals** the screen (opens outward). Inverts the mask. | ![Forward Invert On](docs/images/forward_invert_on.webp) |
+| **Off** (default) | Starts with the scene visible. The shape grows from the center and **covers** the screen. Standard Fade Out. | ![Forward Invert Off](docs/images/forward_invert_off.webp) |
+| **On** | Starts with the screen covered. A hole of the same shape grows from the center and **reveals** the scene. | ![Forward Invert On](docs/images/forward_invert_on.webp) |
 
-> **Tip:** To achieve a Fade In without using `Reverse` mode, set `Mode: Forward` + `Invert: True`.
+`Mode` and `Invert` combine into two ways to cover the screen and two ways to reveal it:
+
+| Mode | Invert | Start → End | Look (for a shape that grows from the center) |
+| :--- | :--- | :--- | :--- |
+| Forward | Off | visible → covered | The shape grows from the center until it covers the screen. |
+| Reverse | Off | covered → visible | The same animation backwards: the shape shrinks back to the center. |
+| Forward | On | covered → visible | A hole of that shape opens from the center. |
+| Reverse | On | visible → covered | The hole closes from the edges to the center, like a classic iris-out. |
+
+> **Tip:** To achieve a Fade In without using `Reverse` mode, set `Mode: Forward` + `Invert: True`. `Open Level With Transition` plays its fade-in this way.
 
 ## Transition Sequences
 
@@ -236,7 +245,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | :--- | :--- |
 | **StartTransition(Preset, Mode, PlaySpeed, bInvert, bHoldAtMax, OverrideParams)** | Starts a transition without waiting. Set `bHoldAtMax` to keep the screen covered, for example while loading. |
 | **ReleaseHold()** | Lets a transition held at max progress complete. A held Fade Out keeps covering the screen after it completes. |
-| **StopTransition()** | Instantly stops the current transition, or removes the effect a completed Fade Out left covering the screen. |
+| **StopTransition()** | Instantly stops the current transition, or removes the effect a completed Fade Out left covering the screen. Also stops a playing sequence. |
 | **ReverseTransition(bool bAutoStop)** | Reverses the playback direction (e.g., from Fade Out to Fade In) — also from a hold or from a completed Fade Out. |
 | **InvertTransition(bool bAutoComplete)** | Flips the mask and replays the transition forward. With `bAutoComplete = false` it holds at max progress. |
 | **SetPlaySpeed(float PlaySpeed)** | Changes the playback speed multiplier dynamically. |
@@ -254,31 +263,31 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | Effect Name | Description | Preview |
 | :--- | :--- | :--- |
 | **Fade** | Standard opacity fade. Simple and lightweight. | ![Fade](docs/images/effect_fade.webp) |
-| **Iris** | Classic circular wipe closing toward the center. Aspect ratio corrected. | ![Iris](docs/images/effect_iris.webp) |
+| **Iris** | Classic circular wipe: a circle grows from the center until it covers the screen. Aspect ratio corrected. | ![Iris](docs/images/effect_iris.webp) |
 | **Flower Iris** | An iris wipe in the shape of a flower with rounded petals. The number of petals and the flower's shape (sharpness) are adjustable. | ![Flower Iris](docs/images/effect_flower_iris.webp) |
 | **Heart Iris** | A heart-shaped iris closes on the center and gives one heartbeat on the way. The heartbeat strength is adjustable (0 = a plain iris). | ![Heart Iris](docs/images/effect_heart_iris.webp) |
-| **Diamond** | Diamond-shaped wipe closing toward the center. Retro style. | ![Diamond](docs/images/effect_diamond.webp) |
-| **Diamond Band Wipe** | A dynamic transition where a diamond-shaped band expands from the center, splitting apart to reveal the underlying scene. | ![Diamond Band](docs/images/effect_diamond_wipe.webp) |
+| **Diamond** | A diamond grows from the center until it covers the screen. Retro style. | ![Diamond](docs/images/effect_diamond.webp) |
+| **Diamond Band Wipe** | A diamond grows from the center while the corners close in, leaving a diamond-shaped band that narrows until the screen is covered. | ![Diamond Band](docs/images/effect_diamond_wipe.webp) |
 | **Box** | A simple square expanding from the center. Basic geometric transition. | ![Box](docs/images/effect_box.webp) |
 | **Linear Wipe** | Directional wipe (adjustable Angle). Accurately covers the screen from edge to edge. | ![Linear Wipe](docs/images/effect_linear_wipe.webp) |
 | **Sliding Doors** | A horizontal wipe where two panels slide from opposite sides and meet in the center, like elevator or airlock doors. | ![Sliding Doors](docs/images/effect_slidingdoor.webp) |
 | **Corner Wipe** | A directional wipe that starts from a specified corner and expands diagonally until it covers the entire screen. The origin corner (0-3) can be dynamically selected. | ![Corner Wipe](docs/images/effect_cornerwipe.webp) |
-| **Split** | A stylish wipe that splits the screen in half from the center and opens outward. Supports adjustable split angles (horizontal, vertical, diagonal). | ![Split](docs/images/effect_split.webp) |
+| **Split** | A band opens from a line through the center and widens in both directions until it covers the screen. The angle of the line is adjustable (horizontal, vertical, diagonal). | ![Split](docs/images/effect_split.webp) |
 | **Wavy Curtain** | A directional wipe similar to Linear Wipe, but with an animated wavy boundary like a curtain. | ![Wavy Curtain](docs/images/effect_wavy_curtain.webp) |
 | **Radial Wipe** | Clock-like radial wipe. Supports smooth edges and adjustable start angle. | ![Radial Wipe](docs/images/effect_radial_wipe.webp) |
 | **Fan** | A pinwheel-style wipe where angular blades sweep out from the center and rotate to cover the screen, like an opening folding fan. | ![Fan](docs/images/effect_fan.webp) |
 | **Ripple Rings** | Concentric rings appear one after another from the center and grow thicker until they merge and cover the screen. Ring count, the delay between rings, and edge softness are adjustable. | ![Ripple Rings](docs/images/effect_ripple_rings.webp) |
 | **Orbit Rings** | Each concentric ring is filled by its own clock-style sweep. Neighboring rings turn in opposite directions and start at different angles. Ring count, the delay between rings, and the gap between rings are adjustable. | ![Orbit Rings](docs/images/effect_orbit_rings.webp) |
-| **Tiles** | The screen is divided into a grid, and blocks expand outward from the center like a wave. | ![Tiles](docs/images/effect_tiles.webp) |
+| **Tiles** | The screen is divided into a grid, and square blocks grow in a diagonal wave from the top right to the bottom left. | ![Tiles](docs/images/effect_tiles.webp) |
 | **Spiral Tiles** | Tiles pop in one after another along a rectangular spiral with two arms, which start at the top-left and bottom-right corners and close in the center of the screen. Column and row counts, the number of arms (1 or 2), and the number of tiles growing at once are adjustable. | ![Spiral Tiles](docs/images/effect_spiral_tiles.webp) |
 | **Box Roll** | Boxes roll in from the right edge and stack up row by row until they cover the screen. Row count, roll speed, and per-column/per-row stagger are adjustable. | ![Box Roll](docs/images/effect_boxroll.webp) |
 | **Equalizer** | LED equalizer bars bounce to their own rhythm while the overall level rises, then the gaps between them close to cover the screen. Bar and segment counts, tempo, bounce height and the gaps are adjustable. | ![Equalizer](docs/images/effect_equalizer.webp) |
 | **Polka Dots** | A wave of expanding circles (halftone pattern) covers the screen. Pop and modern look. | ![Polka Dots](docs/images/effect_polka_dots.webp) |
 | **Blinds** | Stylish stripe/venetian blind effect. Stripes expand and merge to cover the screen. | ![Blinds](docs/images/effect_blinds.webp) |
-| **Slice** | The screen is cut into strips that slide off-screen in alternating directions with staggered timing. Slice count, direction, softness, and stagger are adjustable. | ![Slice](docs/images/effect_slice.webp) |
+| **Slice** | Strips slide in from the top and the bottom in turn, with staggered timing, until they cover the screen. Slice count, softness, and stagger are adjustable. | ![Slice](docs/images/effect_slice.webp) |
 | **Stripe Cascade** | The screen is divided into stripes that wipe closed one after another with a staggered delay, cascading across the screen. Stripe count, direction (4-way), stagger delay, and edge softness are adjustable. | ![Stripe Cascade](docs/images/effect_stripe_cascade.webp) |
 | **Chevron** | Stacked chevron (">") bands sweep across the screen, each band filling from its trailing edge. Band width, arrow slope, stagger and direction (Angle) are adjustable. | ![Chevron](docs/images/effect_chevron.webp) |
-| **Spiral** | A hypnotic spiral effect that swirls into the center. Supports adjustable rotation spin and start angle. | ![Spiral](docs/images/effect_spiral.webp) |
+| **Spiral** | A turning spiral unrolls from the center until it covers the screen. Supports adjustable rotation spin and start angle. | ![Spiral](docs/images/effect_spiral.webp) |
 | **Random Tiles** | A stochastic transition where grid tiles appear in a random order using procedural noise. | ![Random Tiles](docs/images/effect_random_tiles.webp) |
 | **Dissolve** | A classic transition where the screen dissolves like mist or sand using procedural noise. Optimized with a precise threshold margin. | ![Dissolve](docs/images/effect_dissolve.webp) |
 | **Wind** | A directional wipe with streak noise, simulating wind blowing the image away. | ![Wind](docs/images/effect_wind.webp) |
@@ -286,7 +295,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Texture Mask** | Uses a grayscale texture to determine the transition order (Black=Start, White=End). Supports custom mask textures via Parameter Overrides. | ![Texture Mask](docs/images/effect_texture_mask.webp) |
 | **TV Switch Off** | A retro CRT TV turn-off effect. Collapses vertically into a line, then horizontally into a point. | ![TV Switch Off](docs/images/effect_tv_switch_off.webp) |
 | **Hexagon** | A sci-fi style honeycomb wipe. A wave of hexagonal cells smoothly shrinks into their centers. | ![Hexagon](docs/images/effect_hexagon.webp) |
-| **Triangle** | A stylish polygon-style wipe where sharp triangles shrink and disappear in a ripple effect from the center. | ![Triangle](docs/images/effect_triangle.webp) |
+| **Triangle** | A stylish polygon-style wipe where sharp triangles grow in a ripple from the center until they merge and cover the screen. | ![Triangle](docs/images/effect_triangle.webp) |
 | **Checkerboard** | A checkerboard pattern that tiles the screen and expands to cover it. Classic retro feel. | ![Checkerboard](docs/images/effect_checkerboard.webp) |
 | **Pixelate** | A pixelation effect that progressively reduces the screen resolution until it fades out. | — |
 | **Swirl** | The picture twists and is pulled into a vortex while a dark hole opens in the middle. Twist, zoom (Dive), hole size and fade timing are adjustable. A distortion effect, so PostProcess only. | ![Swirl](docs/images/effect_swirl.webp) |
@@ -389,6 +398,8 @@ It loads the assets in the background, then automatically runs the shader warmup
 2. The system will load them in the background and warm up the shaders.
 3. The `OnComplete` event fires when everything is ready.
 
+TransitionFX does not keep the loaded presets in memory. Keep a hard reference to the ones you are going to play (for example in a variable of your GameInstance, set in the `OnComplete` event), otherwise garbage collection can unload them again, at the latest when the level changes.
+
 **Blueprint Usage:**
 Pass an array of Soft Object References. Connect your logic (e.g., Open Level) to the 'On Complete' delegate pin.
 
@@ -426,8 +437,8 @@ MaxPoolSizePerEffectClass=3
 
 *   **Single transition at a time:** Only one transition can play at a time. Starting a new transition will replace the currently active one.
 *   **PostProcess-based rendering (default path):** `PostProcessTransitionEffect` renders the transition as a PostProcess effect. This means:
-    *   The effect is drawn on top of the entire viewport, including debug UI rendered to the viewport.
-    *   UMG/Slate widgets rendered above the viewport are **not** covered by the transition.
+    *   The effect covers the rendered scene. The canvas HUD (`AHUD`), `stat` displays and on-screen debug messages are drawn after it and stay visible; `bAutoBlockInput` hides the HUD during the transition.
+    *   UMG/Slate widgets are **not** covered by the transition.
     *   Use a `DA_Widget_*` preset (`WidgetTransitionEffect`) when the transition must cover UI, or use the `OnTransitionStarted` delegate to manually set widget visibility. See [Widget-Layer Variants](#widget-layer-variants).
 *   **Multiplayer:** TransitionFX operates **locally on each client**. The subsystem runs per GameInstance, so it is inherently client-side. There is no built-in replication or server-side transition control.
 *   **Packaging:** The plugin is included in packaged Win64 and Linux builds automatically when enabled in the Plugins window. Ensure `TransitionFX` is listed in your `.uproject` file under `Plugins` if you manage plugin references manually.
@@ -437,7 +448,6 @@ MaxPoolSizePerEffectClass=3
 Planned features and their priorities are tracked in the [Roadmap](docs/ROADMAP_EN.md), together with what has already shipped. Current high-priority items:
 
 *   **Widget-layer variants for the remaining effects** (Pixelate, Swirl and Slice excluded)
-*   **Preset validation in the editor**
 *   **Material parameter reference**
 
 Priorities may shift based on community feedback. Feature requests are welcome on [GitHub Issues](https://github.com/EmbarrassingMoment/TransitionFX_Dev/issues/new/choose).

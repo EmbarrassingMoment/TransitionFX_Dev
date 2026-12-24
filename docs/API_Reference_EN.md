@@ -21,6 +21,12 @@ What happens when a transition completes depends on whether it ends with the scr
 
 In both cases `Is Transition Playing` returns false once the transition has completed, and `Is Current Transition Finished` returns true.
 
+`Reverse Transition` / `Invert Transition` resume a Fade Out that was played with `Forward`. A screen covered by `Reverse` with Invert is already at progress 0, so start a new transition to reveal it (for example `Forward` with Invert).
+
+If you open a level yourself (`Open Level`) while a transition covers the screen, the new level starts uncovered. Use `Open Level With Transition`, or call `Prepare Auto Reverse Transition` before opening the level to get the automatic fade-in. Only a widget-layer transition that is still playing or holding stays on screen in the new level.
+
+`Remove All Widgets` also removes the overlay of a widget-layer transition. It comes back with the next transition.
+
 ## 2. Blueprint API Reference
 
 Primary functionality is provided via `UTransitionBlueprintLibrary`, implemented as Latent Action nodes.
@@ -28,6 +34,8 @@ Primary functionality is provided via `UTransitionBlueprintLibrary`, implemented
 ### Latent Action Nodes
 
 These nodes wait for the transition to complete before proceeding. If the transition is stopped before it completes (`Stop Transition` / `Force Clear`) or fails to start (for example, an invalid preset), `Play Transition And Wait`, `Play Transition And Wait With Duration` and `Play Random Transition And Wait` stop waiting and fire **Completed** anyway, so the Blueprint never waits forever.
+
+While the game is paused, a transition keeps playing if its preset has `bTickWhenPaused` (the default), but Unreal does not update the latent nodes of actors: their **Completed** fires after unpausing, unless the actor has `Tick Even when Paused` enabled. In widget Blueprints **Completed** also fires during the pause.
 
 #### Play Transition And Wait
 
@@ -90,7 +98,7 @@ On completion, a Fade Out (Forward without Invert) keeps covering the screen unt
 | **Override Params** | Input | Structure for dynamically overriding material parameters (`FTransitionParameters`). |
 
 #### Stop Transition
-Stops the currently playing transition, or removes the effect that a completed Fade Out left covering the screen. Input is restored and `OnTransitionCompleted` does not fire. Stopping the fade-out of `Open Level With Transition` / `Open Level With Transition And Wait` before it completes cancels the level transition (see [Level Transition Nodes](#level-transition-nodes)).
+Stops the currently playing transition, or removes the effect that a completed Fade Out left covering the screen. Input is restored and `OnTransitionCompleted` does not fire. A playing sequence is stopped with it, and `OnSequenceCompleted` does not fire. Stopping the fade-out of `Open Level With Transition` / `Open Level With Transition And Wait` before it completes cancels the level transition (see [Level Transition Nodes](#level-transition-nodes)).
 
 #### Force Clear
 Forcefully clears all transition states and resets input, and also cancels any playing sequence and any pending level transition, including the automatic fade-in prepared for the next level load. Used for emergency stops or resetting.
@@ -154,7 +162,11 @@ Handles the sequence of "Fade Out -> Open Level -> Fade In". The screen stays co
 
 Stopping the fade-out before it completes (`Stop Transition` / `Force Clear`), or replacing it with another transition (`Start Transition`, a Play Transition or Quick Fade node, or another level transition), cancels the level transition: the level is not opened, no fade-in plays on the next level load, and sequences can be played again. Once the fade-out has completed, the level is opened as usual.
 
-*Note: Internally, the auto fade-in uses `Forward` mode with `bInvert=true` rather than `Reverse` mode. The visual result is equivalent.*
+`Reverse Transition` and `Invert Transition` do **not** cancel the level transition: the level opens when the reversed or inverted transition completes. To cancel it, use `Stop Transition`. Calling the node again for the level that is already being opened (for example by a double click on a button) is ignored.
+
+The level opens and the fade-out plays even while the game is paused.
+
+*Note: The automatic fade-in uses `Forward` mode with `bInvert=true` rather than `Reverse` mode. The scene is revealed in the order in which the fade-out covered it: with Iris, a hole opens from the center, while `Reverse` would shrink the circle back to the center. See [Transition Modes](../README.md#transition-modes-forward--reverse--invert).*
 
 | Pin Name | Type | Description |
 | :--- | :--- | :--- |
@@ -164,7 +176,7 @@ Stopping the fade-out before it completes (`Stop Transition` / `Force Clear`), o
 | **Duration** | Input | The duration of the transition (applies to both fade out and fade in). Default: 1.0. |
 
 #### Open Level With Transition And Wait
-Plays a transition (Fade Out), waits for it to complete, then opens the specified level. The new level will automatically play the reverse transition (Fade In). A null `Preset` falls back to `DA_FadeToBlack`; if no playable preset is available, the level is opened right away without a transition, an error is logged, and **Completed** fires. If the fade-out is stopped or replaced before it completes (as described for `Open Level With Transition`), the level is not opened, the automatic fade-in is cancelled, a warning is logged, and **Completed** fires.
+Plays a transition (Fade Out), waits for it to complete, then opens the specified level. The new level will automatically play the reverse transition (Fade In). A null `Preset` falls back to `DA_FadeToBlack`; if no playable preset is available, the level is opened without a transition, an error is logged, and **Completed** fires. If the fade-out is stopped or replaced before it completes (as described for `Open Level With Transition`), the level is not opened, the automatic fade-in is cancelled, a warning is logged, and **Completed** fires.
 
 | Pin Name | Type | Description |
 | :--- | :--- | :--- |
@@ -172,7 +184,7 @@ Plays a transition (Fade Out), waits for it to complete, then opens the specifie
 | **Level Name** | Input | The name of the level to open. |
 | **Preset** | Input | The transition preset to use. |
 | **Duration** | Input | The duration of the transition (applies to both fade out and fade in). |
-| **Completed** | Output | Executed after the fade-out transition completes and `OpenLevel` is called, or when the level transition is cancelled (the level is then not opened). |
+| **Completed** | Output | Executed when the fade-out has completed, just before the level is opened, or when the level transition is cancelled (the level is then not opened). The level also opens if the object that called the node is destroyed before that. |
 
 ### Utility Nodes
 
@@ -228,7 +240,7 @@ Pre-compiles shaders for the given presets to prevent first-frame hitching. Avai
 | **Presets** | Input | Array of transition presets to preload. |
 
 #### Async Load Transition Presets
-Asynchronously loads presets from Soft Object References and warms up their shaders. Available on the `TransitionManagerSubsystem`.
+Asynchronously loads presets from Soft Object References and warms up their shaders. Null references are skipped. The presets are not kept in memory afterwards: keep a hard reference to the ones you are going to play. Available on the `TransitionManagerSubsystem`.
 
 | Pin Name | Type | Description |
 | :--- | :--- | :--- |
@@ -291,7 +303,7 @@ void StartTransition(
 ```
 
 #### StopTransition
-Stops the current transition, or removes the effect that a completed transition left covering the screen. Restores input; does not broadcast `OnTransitionCompleted`. Stopping the fade-out of a level transition before it completes cancels the level transition.
+Stops the current transition, or removes the effect that a completed transition left covering the screen. Restores input and stops a playing sequence; does not broadcast `OnTransitionCompleted` or `OnSequenceCompleted`. Stopping the fade-out of a level transition before it completes cancels the level transition.
 
 ```cpp
 void StopTransition();
@@ -354,14 +366,14 @@ void ForceClear();
 ```
 
 #### OpenLevelWithTransition
-Handles the sequence of "Fade Out -> Open Level -> Fade In". Persists state across level transitions. Also callable from Blueprint on the subsystem. A null `Preset` falls back to `GetDefaultFadePreset()`; if no playable preset is available, the level is opened without a transition and an error is logged. Stopping (`StopTransition` / `ForceClear`) or replacing (`StartTransition`) the fade-out before it completes cancels the level transition: the level is not opened and no fade-in plays on the next level load.
+Handles the sequence of "Fade Out -> Open Level -> Fade In". Persists state across level transitions. Also callable from Blueprint on the subsystem. A null `Preset` falls back to `GetDefaultFadePreset()`; if no playable preset is available, the level is opened without a transition and an error is logged. Stopping (`StopTransition` / `ForceClear`) or replacing (`StartTransition`) the fade-out before it completes cancels the level transition: the level is not opened and no fade-in plays on the next level load. `ReverseTransition` / `InvertTransition` do not cancel it. A repeated call for the level that is already being opened is ignored.
 
 ```cpp
 void OpenLevelWithTransition(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration = 1.0f);
 ```
 
 #### PrepareAutoReverseTransition
-Prepares the subsystem for an auto-reverse transition on the next level load. Does NOT start any transition immediately. Also callable from Blueprint on the subsystem.
+Prepares the subsystem for an auto-reverse transition on the next level load. Does NOT start any transition immediately. Use it when you open the level yourself (`OpenLevel`, `ServerTravel`): call it before opening the level, behind a completed Fade Out or a holding transition. Also callable from Blueprint on the subsystem.
 
 ```cpp
 void PrepareAutoReverseTransition(UTransitionPreset* Preset, float Duration = 1.0f);
@@ -422,7 +434,7 @@ The subsystem provides the following event dispatchers:
 ## 4. Advanced Features
 
 ### Async Loading
-Using `AsyncLoadTransitionPresets`, you can asynchronously load presets using a list of Soft Object References (`TSoftObjectPtr`) and perform shader preloading.
+Using `AsyncLoadTransitionPresets`, you can asynchronously load presets using a list of Soft Object References (`TSoftObjectPtr`) and perform shader preloading. Null references are skipped, and `OnComplete` always fires once. The subsystem does not keep the presets loaded, so store them in a `UPROPERTY` if you are going to play them later.
 
 ```cpp
 void AsyncLoadTransitionPresets(const TArray<TSoftObjectPtr<UTransitionPreset>>& SoftPresets, FTransitionPreloadCompleteDelegate OnComplete);
@@ -476,7 +488,8 @@ TransitionFX provides the ability to manually control transition timing, which i
     *   The screen becomes covered by the effect and pauses at progress 1.0 (`OnTransitionHoldStarted` fires).
 
 2.  **Background Processing (Load Level / Spawn Actors)**
-    *   While the screen is hidden, perform tasks you don't want the player to see, such as loading levels or spawning actors.
+    *   While the screen is hidden, perform tasks you don't want the player to see, such as streaming levels or spawning actors.
+    *   To change to another level with `Open Level`, use `Open Level With Transition` instead: the hold does not carry over to the new level (see [When the Effect Is Removed](#when-the-effect-is-removed)).
 
 3.  **Fade Back In**
     *   Once loading is complete, call `ReverseTransition` (or `InvertTransition`). Alternatively, call `ReleaseHold` and then start a Reverse transition in the same frame (e.g., `Play Transition And Wait` with `Mode: Reverse`).

@@ -30,7 +30,7 @@ Blueprint / C++ call
 5. **Only one transition plays at a time.** Starting a new one replaces the current one. There is no replication; everything is client-local.
 6. **Custom materials must expose a scalar parameter named `Progress`.** Optional: `Invert` (scalar) and `FadeColor` (vector). Without `Progress` the transition logs an error and does not animate.
 7. **Level transitions:** use `Open Level With Transition` instead of `Open Level` + manual fades. The fade-in on the new level is automatic.
-8. **Loading screens:** use `StartTransition` with `bHoldAtMax = true`, do the work, then `ReleaseHold` and play `Reverse`. Forgetting `ReleaseHold` leaves the screen black forever (recover with console `TransitionFX.ForceClear`).
+8. **Loading screens (same level, streaming):** use `StartTransition` with `bHoldAtMax = true`, do the work, then `ReleaseHold` and play `Reverse`. Forgetting `ReleaseHold` leaves the screen black forever (recover with console `TransitionFX.ForceClear`). A hold does not cover an `Open Level`: use rule 7, or call `PrepareAutoReverseTransition` before opening the level yourself.
 9. **Do not assume the plugin is in the project folder.** When installed from Fab it may live under the engine's `Plugins/Marketplace` folder. Check that `TransitionFX` is enabled in the project's `.uproject` or the Plugins window before debugging missing nodes.
 
 ## Blueprint nodes (`UTransitionBlueprintLibrary`, category "TransitionFX")
@@ -42,12 +42,12 @@ Blueprint / C++ call
 | **Play Random Transition And Wait** `(Presets[], Mode, PlaySpeed, bInvert, OverrideParams)` | Picks one preset from an array. |
 | **Play Sequence And Wait** `(Sequence)` | Plays a `TransitionSequence` asset including all loops. |
 | **Open Level With Transition** `(LevelName, Preset, Duration)` | Fade out, open level, auto fade-in on the new level. Fire-and-forget. |
-| **Open Level With Transition And Wait** `(LevelName, Preset, Duration)` | Latent version. `Completed` fires right after fade-out finishes and `OpenLevel` is called, **not** after the new level has loaded. |
+| **Open Level With Transition And Wait** `(LevelName, Preset, Duration)` | Latent version. `Completed` fires when the fade-out has finished, just before the level is opened, **not** after the new level has loaded. |
 | **Quick Fade To Black / Quick Fade From Black** `(Duration)` | Fire-and-forget black fade using the bundled `DA_FadeToBlack`. Does not wait. |
 | **Is Any Transition Playing** | True while a transition is playing or holding. |
 | **Apply Easing** `(Alpha, EasingType, CustomCurve)` | Pure math helper. |
 
-`Mode` is `ETransitionMode`: `Forward` (0→1, screen gets covered) or `Reverse` (1→0, screen is revealed). `bInvert` flips the spatial mask (e.g. iris opens from the edges instead of closing to the center) and is independent of `Mode`.
+`Mode` is `ETransitionMode`: `Forward` (0→1, screen gets covered) or `Reverse` (1→0, screen is revealed). `bInvert` swaps the covered and the visible area, so `Forward` + `bInvert` **reveals** the scene. For Iris: `Forward` = a circle grows from the center and covers; `Reverse` = the same backwards; `Forward` + `bInvert` = starts covered, a hole opens from the center; `Reverse` + `bInvert` = the hole closes from the edges to the center and covers.
 
 ## Subsystem API (`UTransitionManagerSubsystem`, GameInstance subsystem)
 
@@ -58,9 +58,9 @@ UTransitionManagerSubsystem* TFX = GetGameInstance()->GetSubsystem<UTransitionMa
 
 TFX->StartTransition(Preset, ETransitionMode::Forward, /*PlaySpeed*/1.f, /*bInvert*/false, /*bHoldAtMax*/false, /*OverrideParams*/{});
 TFX->ReleaseHold();                 // let a held transition complete (screen stays covered)
-TFX->ReverseTransition(/*bAutoStop*/true);   // flip direction, also from a hold or a completed fade-out
+TFX->ReverseTransition(/*bAutoStop*/true);   // flip direction, also from a hold or a completed fade-out. Does not cancel a level transition
 TFX->InvertTransition(/*bAutoComplete*/true);
-TFX->StopTransition();              // stop, or remove the effect a completed fade-out left on screen
+TFX->StopTransition();              // stop (also a sequence), or remove the effect a completed fade-out left on screen
 TFX->SetPlaySpeed(2.f);
 TFX->ForceClear();                  // emergency reset: destroys effect, unblocks input, no OnTransitionCompleted
 TFX->GetCurrentProgress();          // 0..1, before easing
@@ -95,8 +95,8 @@ Unbind delegates bound in Level Blueprints on `EndPlay`, or bind in the GameInst
 | `DefaultDuration` | seconds; `PlaySpeed` on the node multiplies it |
 | `EasingType` / `ProgressCurve` | `ETransitionEasing`: Linear, EaseIn/Out/InOut Sine, Cubic, Expo, EaseOutElastic, EaseOutBounce, Custom (uses `ProgressCurve`, a `CurveFloat`) |
 | `bOverrideTransitionColor` / `TransitionColor` | per-preset `FadeColor` (e.g. fade to white). A per-call `FadeColor` in `OverrideParams` wins. |
-| `bAutoBlockInput` | blocks player input during the transition (recommended `true`) |
-| `bTickWhenPaused` | set `true` for pause menus |
+| `bAutoBlockInput` | ignores the player's movement and look input and hides the `AHUD` during the transition (default `true`). Action bindings and UI clicks still work |
+| `bTickWhenPaused` | keeps playing while the game is paused (default `true`). Latent nodes in actors still fire `Completed` only after unpausing; in widgets they work |
 | `Priority` | PostProcess blend priority (default 1000); ignored on the widget layer |
 | `WidgetZOrder` | overlay Z-order (default 10000); raise if the project's UI is higher |
 | `TransitionSound` / `SoundVolume` / `SoundPitch` | optional one-shot audio, stops if the transition is cancelled |
@@ -141,7 +141,7 @@ Or call `ReverseTransition()` directly while holding.
 Open Level With Transition (LevelName, DA_FadeToBlack, 1.0)
 ```
 
-**Shader warmup (avoid first-play hitch)**: call `PreloadTransitionPresets` with the presets used early in the game from `GameInstance::Init` or the first level's `BeginPlay`. Use `AsyncLoadTransitionPresets` for soft references.
+**Shader warmup (avoid first-play hitch)**: call `PreloadTransitionPresets` with the presets used early in the game from `GameInstance::Init` or the first level's `BeginPlay`. Use `AsyncLoadTransitionPresets` for soft references, and keep a hard reference to the loaded presets: the subsystem does not hold them.
 
 ## Sequences (`TransitionSequence` Data Asset)
 
@@ -153,7 +153,7 @@ Entries hold a preset, mode, optional duration override, and delay. Played by `P
 | :--- | :--- |
 | Screen stays black | Forward completed and no Reverse / `StopTransition` followed, or `bHoldAtMax` without `ReleaseHold` |
 | Black screen and no input | Transition interrupted with `bAutoBlockInput`; run `TransitionFX.ForceClear` in the console or call `ForceClear` |
-| Transition does not animate | Custom material lacks the `Progress` scalar parameter |
+| Transition does not animate | Custom material lacks the `Progress` scalar parameter; or the game is paused and the preset has `bTickWhenPaused` off |
 | UI still visible during transition | Using a PostProcess `DA_*` preset; switch to `DA_Widget_*` or hide widgets on `OnTransitionStarted` |
 | Nodes missing in Blueprint | Plugin not enabled, or project not restarted after enabling |
 | Hitch on first transition | Shaders compile on first use; preload presets |
@@ -174,7 +174,7 @@ Implement `ITransitionEffect` (`Initialize`, `UpdateProgress`, `Cleanup`, `SetIn
 
 ## Editor tools
 
-- **Tools > TransitionFX > TransitionFX Preview**: real-time preview with easing/duration controls and GIF capture. Lists only `MI_Transition_*` (PostProcess) materials; test `DA_Widget_*` presets in PIE.
+- **Tools > TransitionFX > TransitionFX Preview**: real-time preview with easing, speed and size controls and GIF capture. Lists only `MI_Transition_*` (PostProcess) materials; test `DA_Widget_*` presets in PIE.
 - Console command `TransitionFX.ForceClear`: emergency reset during play.
 
 ## Known limitations

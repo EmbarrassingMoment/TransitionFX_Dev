@@ -22,11 +22,13 @@ TransitionFX プラグインに関するよくある質問をまとめていま�
 2. **マテリアルが未設定:** `TransitionPreset` データアセットを開き、`Transition Material` が設定されていることを確認してください。マテリアルが設定されていない場合、トランジションは描画されません。
 3. **マテリアルに `Progress` パラメータがない:** すべてのトランジションマテリアルには `Progress` というスカラーパラメータが必要です。存在しない場合、エフェクトはアニメーションしません（エラーがログに出力されます）。
 4. **Effect Class が未設定:** `Effect Class` が `PostProcessTransitionEffect` または `WidgetTransitionEffect`（またはカスタムエフェクトクラス）に設定されていることを確認してください。新規プリセットは `PostProcessTransitionEffect` が設定された状態で作成されるため、未設定になるのは値を消した場合だけです。未設定の場合、遷移は開始されず、プリセット名を含むエラーがログ出力されます。`WidgetTransitionEffect` には UI ドメインのマテリアル（`MI_Widget_*`）が必要で、PostProcess 用マテリアルはウィジェットレイヤーでは描画されません。
-5. **PostProcess 設定の競合:** プロジェクトで既に極端な設定の Post Process Volume を使用している場合、視覚的に干渉する可能性があります。プリセットの `Priority` 値（デフォルト: 1000）を確認してください。
+5. **PostProcess 設定の競合:** プロジェクトで既に極端な設定の Post Process Volume を使用している場合、視覚的に干渉する可能性があります。プリセットの `Priority` 値（デフォルト: 1000）が、自分で置いたボリュームの優先度より大きいことを確認してください。
 
 ### Q: ゲームをポーズするとトランジションが止まります。
 
-`TransitionPreset` の `bTickWhenPaused` を `true` に設定してください。デフォルトは `false` で、ゲームがポーズ中はトランジションの Tick が停止します。ポーズメニューでトランジションを使用する場合は、このフラグを有効にする必要があります。
+`TransitionPreset` の `bTickWhenPaused` を確認してください。デフォルトは `true` です。`false` の場合、ゲームのポーズ中はトランジションが止まり、ポーズを解除すると続きから再生されます。
+
+トランジションは再生されるのに `Play Transition And Wait` の先のノードが実行されない場合は、そのノードがアクターまたはレベルブループリントにあります。ゲームのポーズ中、Unreal はアクターの Latent ノードを更新しないため、`Completed` はポーズを解除してから発火します。ウィジェットブループリントのノードはポーズ中でも完了します。アクターでは `Tick Even when Paused` を有効にするか、ポーズ中でも発火する `OnTransitionCompleted` にバインドしてください。
 
 ### Q: トランジションが UMG ウィジェット / HUD の後ろで再生されます。
 
@@ -53,14 +55,20 @@ TransitionFX 自身のピッカーは常にプラグインのコンテンツを�
 
 ### Q: トランジション中の入力自動ブロックはどのように動作しますか？
 
-プリセットの `bAutoBlockInput` が `true`（デフォルト）の場合、サブシステムはトランジション開始時に PlayerController の `SetCinematicMode(true)` を呼び出し、プレイヤー入力を無効化してカーソルを非表示にします。トランジション完了時（または `ForceClear` 呼び出し時）にシネマティックモードが解除されます。
-- 入力は自動でブロックされるため、追加の Blueprint ロジックは不要です。
-- `StopTransition` で中断した場合も入力はアンブロックされます。
-- `ForceClear` で中断した場合は、設定に関係なく強制的にアンブロックされます。
+プリセットの `bAutoBlockInput` が `true`（デフォルト）の場合、サブシステムはトランジション開始時に、最初のローカルプレイヤーのコントローラーが移動入力と視点入力を無視するようにし（`SetIgnoreMoveInput` / `SetIgnoreLookInput`）、プレイヤーの HUD（`AHUD`）と仮想ジョイスティックを非表示にします。どちらもエフェクトが画面から消えたときに元へ戻ります。完了したフェードアウトが画面を覆っている間は、入力もブロックされたままです。
+- 追加の Blueprint ロジックは不要です。`StopTransition` や `ForceClear` でも入力はアンブロックされます。
+- 無視されるのは移動入力と視点入力だけです。ジャンプや攻撃などのアクション、UI ウィジェットのクリックといったほかの入力は届き、マウスカーソルの表示も変わりません。これらも止めたい場合は、`OnTransitionStarted` でボタンを無効にするか、`Disable Input` を呼んでください。
+- プレイヤーのポーンは表示されたままで、UMG ウィジェットも非表示になりません。
+- カットシーンなどでゲーム側がブロックしたり非表示にしたりしたものは、トランジションの後もそのままです。
 
 ### Q: ServerTravel / シームレストラベルでも使えますか？
 
-TransitionFX は **GameInstance Subsystem** として動作するため、サブシステム自体は `ServerTravel` を含むレベル遷移後も生存します。ただし、自動フェードイン機能（`PostLoadMapWithWorld`）は `OpenLevel` ベースの遷移向けに設計されています。`ServerTravel` の場合は、トラベル完了後にクライアント側で手動でフェードインをトリガーする必要があります。`OnPostLoadMapWithWorld` にバインドするか、ゲーム固有のコールバックを使用して `StartTransition` を Reverse モードで呼び出してください。
+TransitionFX は **GameInstance Subsystem** として動作するため、サブシステム自体は `ServerTravel` を含むレベル遷移後も生存します。`OpenLevelWithTransition` は常に `Open Level` を呼ぶため、`ServerTravel` では各クライアントで次の 2 つを組み合わせてください。
+
+1. フェードアウトを再生します。
+2. トラベルが始まる前に `PrepareAutoReverseTransition(Preset, Duration)` を呼びます。次のレベルがロードされるとすぐにフェードインが再生されます。
+
+フェードインは `PostLoadMapWithWorld` で始まり、エンジンはシームレストラベルの終了時にもこれを発火します。シームレストラベルでは、2 つのフェードの間にトランジションマップが見えます。マルチプレイヤーのセッションでの動作は未検証です。
 
 ### Q: オブジェクトプーリングの仕組みはどうなっていますか？
 
@@ -81,12 +89,11 @@ GameInstance Subsystem はレベル遷移をまたいで永続化されます。
 ### Q: TransitionFX が依存するモジュールは何ですか？
 
 ランタイムモジュール（`TransitionFX`）の依存先：
-- `Core`、`CoreUObject`、`Engine`、`InputCore` — 標準エンジンモジュール
-- `UMG`、`Slate`、`SlateCore` — UI フレームワーク（CinematicMode による入力ブロックに使用）
-- `RenderCore` — レンダリングユーティリティ（マテリアル / PostProcess 操作に使用）
-- `DeveloperSettings` — 設定サポート
+- `Core`、`CoreUObject`、`Engine` — 標準エンジンモジュール
+- `Slate`、`SlateCore` — UI フレームワーク（ウィジェットレイヤーのオーバーレイに使用）
+- `DeveloperSettings` — プロジェクト設定
 
-エディタモジュール（`TransitionFXEditor`）は追加で `UnrealEd`、`EditorStyle` および関連エディタモジュールに依存します。
+エディタモジュール（`TransitionFXEditor`）は追加で `UnrealEd` および関連エディタモジュールに依存します。
 
 サードパーティの依存関係はありません。
 
@@ -115,9 +122,8 @@ Latent Action は UE の Blueprint 機能で、非同期操作が完了するま
 | Split | `Angle` | Scalar (float) | 分割方向の角度 |
 | Tiles / Polka Dots / Checkerboard / Random Tiles | `GridSize` | Scalar (float) | グリッドの分割数 / ドット数 |
 | Blinds | `SplitCount` | Scalar (float) | ストライプ数 |
-| Spiral | `Spin` | Scalar (float) | 回転の強さ |
+| Spiral | `SpinAmount` | Scalar (float) | 回転の強さ |
 | Flower Iris | `Points` | Scalar (float) | 花びらの数 |
-| Random Tiles | `RandomDelay` | Scalar (float) | タイルごとのランダム遅延量 |
 | Wavy Curtain | `Frequency` | Scalar (float) | 波の周波数 |
 | Texture Mask | `MaskTexture` | Texture | カスタムグレースケールマスク |
 

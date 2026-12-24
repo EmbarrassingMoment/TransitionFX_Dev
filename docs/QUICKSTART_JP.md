@@ -44,8 +44,8 @@ TransitionFX では、遷移エフェクトの設定を **DataAsset（Transition
 | `bOverrideTransitionColor` / `Transition Color` | 有効にすると、呼び出し側でオーバーライドしなくても `Transition Color` をマテリアルの `FadeColor` に適用する（例: 白へのフェード） | オフ（黒） |
 | `Easing Type` | 進行度に適用するイージング関数 | `Linear`（シンプルなフェードなら十分） |
 | `Progress Curve` | カスタムイージング用の FloatCurve（`Custom` 選択時のみ表示） | 任意 |
-| `bAutoBlockInput` | 遷移中にプレイヤー入力を自動でブロックする | `True` 推奨 |
-| `bTickWhenPaused` | ポーズ中でも遷移を動作させる | ポーズ画面を使う場合は `True` |
+| `bAutoBlockInput` | 遷移中にプレイヤーの移動入力と視点入力を無視し、HUD を非表示にする | `True` 推奨（デフォルト） |
+| `bTickWhenPaused` | ポーズ中でも遷移を動作させる | `True`（デフォルト）。ポーズ中は遷移も止めたい場合は `False` |
 | `Priority` | PostProcess の描画優先度（ウィジェットレイヤー版では使用されない） | `1000`（デフォルト） |
 | `Widget ZOrder` | フルスクリーンオーバーレイの重ね順（ウィジェットレイヤー版でのみ使用） | `10000`（デフォルト）。自作 UI がこれより大きい Z-order を使う場合は上げる |
 
@@ -70,7 +70,7 @@ DA_FadeToBlack
 ├─ Default Duration    : 1.0
 ├─ Easing Type         : EaseInOutSine
 ├─ bAutoBlockInput     : True
-└─ bTickWhenPaused     : False
+└─ bTickWhenPaused     : True
 ```
 
 > **Tip**
@@ -150,8 +150,10 @@ void UMyGameInstance::Init()
 ローディング画面 BeginPlay
 └─ Async Load Transition Presets
     ├─ Soft Presets: [DA_FadeToBlack (Soft), DA_Iris (Soft), ...]
-    └─ On Complete → ゲーム本編へ遷移（Open Level など）
+    └─ On Complete → プリセットを GameInstance の変数に保存 → ゲーム本編へ遷移（Open Level など）
 ```
+
+ロードしたプリセットを TransitionFX がメモリに保持し続けることはありません。上の GameInstance の変数のように自分でハード参照を持っていないと、レベルが切り替わるときに再びアンロードされることがあります。
 
 `FTransitionPreloadCompleteDelegate` はダイナミックデリゲートのため、`BindDynamic` で `UFUNCTION` にバインドしてください（ダイナミックデリゲートでは `CreateLambda` は使えません）。
 
@@ -257,7 +259,7 @@ Open Level With Transition And Wait
 ```
 
 > **注意**
-> `Completed` ピンは**フェードアウトが完了し `OpenLevel` が呼ばれた直後**に発火します。
+> `Completed` ピンは**フェードアウトが完了した時点（レベルが開く直前）**で発火します。
 > 新レベルのロード完了を待つものではありません。新レベル側でのフェードインは `PostLoadMapWithWorld` を通じて自動的に開始されます。
 
 ### プリセット不要で素早くフェードしたい場合
@@ -282,7 +284,7 @@ Quick Fade From Black ── Duration: 1.0
 
 ```
 [Make TransitionParameters]
-├─ Scalar Params : { "Intensity" → 2.0 }
+├─ Scalar Params : { "Angle" → 90.0 }          ← 例: Linear Wipe
 └─ Vector Params : { "FadeColor" → LinearColor(Red) }
     │
     ▼
@@ -333,14 +335,14 @@ Play Transition And Wait
 
 `Play Transition And Wait` の `bInvert` ピンはトランジションマスクを反転させます：
 - **`bInvert = false`（デフォルト）:** トランジションは通常通り進行します（画面が徐々に覆われる）。
-- **`bInvert = true`:** マスクが反転し、先に覆われるはずだった領域が最後に覆われ、逆もまた然りになります。
+- **`bInvert = true`:** マスクが反転し、覆われる部分と見える部分が入れ替わります。そのため `Forward` のトランジションは覆われた状態から始まり、シーンが**見えるようになります**。
 
-`Mode` を変更せずに「逆の見た目」を実現したい場合に便利です。例えば、Iris エフェクトで `bInvert = true` にすると、端から中央に閉じるのではなく、中央から端に向かって広がります。
+例えば、`Forward` の Iris は中央から広がる円で画面を覆います。`bInvert = true` にすると、覆われた状態から始まり、中央から円形の穴が開きます。`Reverse` と `bInvert = true` の組み合わせでは、その穴が端から中央へ閉じます（昔ながらのアイリスアウト）。4 通りの組み合わせは [トランジションモード](../README.ja.md#トランジションモード-forward--reverse--invert) の表を参照してください。
 
 > **Tip**
 > `bInvert` と `Mode: Reverse` は異なる概念です：
 > - `Mode` は **進行の方向**（0→1 vs 1→0）を制御します。
-> - `bInvert` はマスク自体の **空間的なパターン**を制御します。
+> - `bInvert` はマスクが**画面のどの部分を覆うか**を制御します。
 
 ### エディタプレビューツール
 
@@ -379,6 +381,9 @@ Play Transition And Wait
 通常の遷移は進行度が 1.0 に達すると自動的に完了しますが、`bHoldAtMax = true` にすることで**進行度 1.0（画面が完全に覆われた状態）で一時停止（ホールド）** させることができます。ホールド中は入力もブロックされたままです。
 
 準備が整ったら `Release Hold` を呼ぶことで Forward 遷移が完了状態に移行します（画面は覆われたままです）。その後、手動で `Play Transition And Wait`（Mode: Reverse）を呼び出すことでフェードインを行います。ホールド中に `Reverse Transition` を直接呼ぶ方法もあり、この場合は `Release Hold` なしでホールド中のエフェクトがそのままフェードインします。
+
+> **補足**
+> ホールドは別のレベルには引き継がれません。`Open Level` によるレベルの切り替えを隠すには、代わりに [`Open Level With Transition And Wait`](#レベル遷移をシームレスに行いたい場合) を使ってください。
 
 ### 実装ワークフロー
 
@@ -476,7 +481,7 @@ TransitionFX.ForceClear
 これにより以下がすべてリセットされます。
 
 - 現在の遷移エフェクトの破棄
-- 入力ブロック（CinematicMode）の解除
+- トランジションがブロックした入力の解除
 - 再生中のサウンドの停止
 - すべての遷移フラグのリセット（`bIsTransitionActive`、`bIsHolding` など）
 
@@ -521,9 +526,11 @@ Force Clear
 | | `Stop Transition` | `Force Clear` |
 | :--- | :--- | :--- |
 | エフェクトの後処理 | 正常にクリーンアップする | 即座に破棄する |
-| 入力ブロックの解除 | `bAutoBlockInput` の設定に従う | 強制的に解除する |
+| 入力ブロックの解除 | トランジションがブロックした分を解除する | トランジションがブロックした分を解除する |
 | サウンドの停止 | 停止する | 停止する |
 | `OnTransitionCompleted` の発火 | しない | しない |
+| フェードアウトが完了したレベル遷移 | 続行する | キャンセルする |
+| 次のレベルロード時に予定されたフェードイン | フェードアウトの完了後は残る | キャンセルする |
 | 主な用途 | 通常の停止処理 | 緊急リセット・デバッグ |
 
 ---
