@@ -65,7 +65,7 @@ public:
 	/** Returns true when a transition is active and needs ticking. */
 	virtual bool IsTickable() const override;
 
-	/** Returns true if the current transition should tick while the game is paused. */
+	/** Always true. Whether a transition plays while the game is paused is decided per preset, in Tick. */
 	virtual bool IsTickableWhenPaused() const override;
 
 	/** Returns the stat ID for profiling. */
@@ -246,6 +246,9 @@ private:
 	 * coverage for Reverse).
 	 */
 	void SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params);
+
+	/** Returns true while the game is paused and the current preset has bTickWhenPaused off. CurrentPreset must be set. */
+	bool IsFrozenByPause() const;
 
 	/** Limits a hitch-sized delta time, so that a level load or a stall does not skip the transition. */
 	float LimitDeltaTime(float DeltaTime) const;

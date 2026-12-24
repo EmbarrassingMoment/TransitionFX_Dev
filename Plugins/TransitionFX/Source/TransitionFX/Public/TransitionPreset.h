@@ -85,7 +85,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TransitionFX")
 	bool bAutoBlockInput;
 
-	/** Allows transition while game is paused. */
+	/**
+	 * Keeps the transition playing while the game is paused. When off, the transition freezes until
+	 * the game is unpaused. The fade-out of a level transition plays either way.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TransitionFX")
 	bool bTickWhenPaused;
 

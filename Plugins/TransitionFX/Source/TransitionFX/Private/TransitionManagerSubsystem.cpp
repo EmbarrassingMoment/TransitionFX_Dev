@@ -114,7 +114,7 @@ void UTransitionManagerSubsystem::Deinitialize()
  */
 void UTransitionManagerSubsystem::Tick(float DeltaTime)
 {
-	if (!bIsTransitionActive || !CurrentPreset)
+	if (!bIsTransitionActive || !CurrentPreset || IsFrozenByPause())
 	{
 		return;
 	}
@@ -686,10 +686,28 @@ float UTransitionManagerSubsystem::GetCurrentProgress() const
 	return CurrentProgress;
 }
 
-/** Returns true if the active transition's preset allows ticking while paused. */
+/** Always true: Tick checks for the pause itself (see IsFrozenByPause). */
 bool UTransitionManagerSubsystem::IsTickableWhenPaused() const
 {
-	return bIsTransitionActive && CurrentPreset && CurrentPreset->bTickWhenPaused;
+	return true;
+}
+
+/**
+ * Returns true while the game is paused and the current preset does not play in a paused game. The
+ * fade-out of a level transition always plays, because the level only opens once it has finished.
+ *
+ * The engine does not make this check: a tickable object without a world (this subsystem does not
+ * override GetTickableGameObjectWorld, which keeps it on undilated time) also ticks while paused.
+ */
+bool UTransitionManagerSubsystem::IsFrozenByPause() const
+{
+	if (CurrentPreset->bTickWhenPaused || bIsLevelFadeOutPending)
+	{
+		return false;
+	}
+
+	const UWorld* World = GetWorld();
+	return World && World->IsPaused();
 }
 
 /** Returns the stat ID used for profiling this tickable object. */
