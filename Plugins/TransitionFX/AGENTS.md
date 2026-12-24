@@ -42,7 +42,7 @@ Blueprint / C++ call
 | **Play Random Transition And Wait** `(Presets[], Mode, PlaySpeed, bInvert, OverrideParams)` | Picks one preset from an array. |
 | **Play Sequence And Wait** `(Sequence)` | Plays a `TransitionSequence` asset including all loops. |
 | **Open Level With Transition** `(LevelName, Preset, Duration)` | Fade out, open level, auto fade-in on the new level. Fire-and-forget. |
-| **Open Level With Transition And Wait** `(LevelName, Preset, Duration)` | Latent version. `Completed` fires when the fade-out has finished, just before the level is opened, **not** after the new level has loaded. |
+| **Open Level With Transition And Wait** `(LevelName, Preset, Duration)` | Latent version. `Completed` fires when the fade-out has finished, just before the level is opened, **not** after the new level has loaded. In an actor while the game is paused, the level opens without `Completed` firing. |
 | **Quick Fade To Black / Quick Fade From Black** `(Duration)` | Fire-and-forget black fade using the bundled `DA_FadeToBlack`. Does not wait. |
 | **Is Any Transition Playing** | True while a transition is playing or holding. |
 | **Apply Easing** `(Alpha, EasingType, CustomCurve)` | Pure math helper. |

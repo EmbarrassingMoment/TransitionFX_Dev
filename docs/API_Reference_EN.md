@@ -184,7 +184,7 @@ Plays a transition (Fade Out), waits for it to complete, then opens the specifie
 | **Level Name** | Input | The name of the level to open. |
 | **Preset** | Input | The transition preset to use. |
 | **Duration** | Input | The duration of the transition (applies to both fade out and fade in). |
-| **Completed** | Output | Executed when the fade-out has completed, just before the level is opened, or when the level transition is cancelled (the level is then not opened). The level also opens if the object that called the node is destroyed before that. |
+| **Completed** | Output | Executed when the fade-out has completed, just before the level is opened, or when the level transition is cancelled (the level is then not opened). The level also opens if the object that called the node is destroyed before that, or if the game is paused and the object's latent nodes are not updated (see [Latent Action Nodes](#latent-action-nodes)); **Completed** does not fire then. Use `OnTransitionCompleted` for work that must also run in these cases. |
 
 ### Utility Nodes
 
