@@ -12,7 +12,10 @@
 #include "Sound/SoundBase.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Curves/CurveFloat.h"
 #include "HAL/IConsoleManager.h"
@@ -114,6 +117,8 @@ void UTransitionManagerSubsystem::Deinitialize()
  */
 void UTransitionManagerSubsystem::Tick(float DeltaTime)
 {
+	UpdateInputBlock();
+
 	if (!bIsTransitionActive || !CurrentPreset || IsFrozenByPause())
 	{
 		return;
@@ -269,10 +274,10 @@ float UTransitionManagerSubsystem::LimitDeltaTime(float DeltaTime) const
 	return (GFrameCounter <= PlaybackStartFrame + 1) ? 0.0f : TransitionFXConfig::MaxTickDeltaTime;
 }
 
-/** Returns true only when a transition is actively playing. */
+/** Ticks while a transition is playing, and while input is blocked (which lasts as long as a covering effect stays on screen). */
 bool UTransitionManagerSubsystem::IsTickable() const
 {
-	return bIsTransitionActive;
+	return bIsTransitionActive || InputBlockedController.IsValid();
 }
 
 /**
@@ -621,19 +626,103 @@ void UTransitionManagerSubsystem::CleanupAndPoolCurrentEffect()
 	CurrentEffect = nullptr;
 }
 
-/** Returns the cached player controller, refreshing the cache from PlayerIndex 0 if stale. */
-APlayerController* UTransitionManagerSubsystem::GetOrCachePlayerController()
+/**
+ * Blocks movement and look input of the first local player, and hides the player's pawn and HUD.
+ * Does nothing if input is already blocked, so the steps of a sequence can call it again.
+ *
+ * Uses the controller's ignore-input counters rather than SetCinematicMode: cinematic mode is one
+ * switch shared with Level Sequences, so ending it here would also end the input block of a
+ * cinematic that is playing.
+ */
+void UTransitionManagerSubsystem::BlockInput()
 {
-	APlayerController* PC = CachedPlayerController.Get();
+	if (InputBlockedController.IsValid())
+	{
+		return;
+	}
+
+	const UGameInstance* GameInstance = GetGameInstance();
+	APlayerController* PC = GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr;
 	if (!PC)
 	{
-		PC = UGameplayStatics::GetPlayerController(this, 0);
-		if (PC)
+		return;
+	}
+
+	PC->SetIgnoreMoveInput(true);
+	PC->SetIgnoreLookInput(true);
+	InputBlockedController = PC;
+	InputBlockedPawn = PC->GetPawn();
+
+	// Remember only what was visible, so that UnblockInput does not show what the game has hidden.
+	HidePawn(PC->GetPawn());
+
+	AHUD* HUD = PC->GetHUD();
+	if (HUD && HUD->bShowHUD)
+	{
+		HUD->bShowHUD = false;
+		HiddenHUD = HUD;
+		PC->SetVirtualJoystickVisibility(false);
+	}
+}
+
+/** Hides a visible pawn until UnblockInput. */
+void UTransitionManagerSubsystem::HidePawn(APawn* Pawn)
+{
+	if (Pawn && !Pawn->IsHidden())
+	{
+		Pawn->SetActorHiddenInGame(true);
+		HiddenPawn = Pawn;
+	}
+}
+
+/** Takes back what BlockInput has done. Does nothing if input is not blocked. */
+void UTransitionManagerSubsystem::UnblockInput()
+{
+	if (APlayerController* PC = InputBlockedController.Get())
+	{
+		PC->SetIgnoreMoveInput(false);
+		PC->SetIgnoreLookInput(false);
+
+		if (AHUD* HUD = HiddenHUD.Get())
 		{
-			CachedPlayerController = PC;
+			HUD->bShowHUD = true;
+			PC->SetVirtualJoystickVisibility(true);
 		}
 	}
-	return PC;
+
+	if (APawn* Pawn = HiddenPawn.Get())
+	{
+		Pawn->SetActorHiddenInGame(false);
+	}
+
+	InputBlockedController.Reset();
+	InputBlockedPawn.Reset();
+	HiddenHUD.Reset();
+	HiddenPawn.Reset();
+}
+
+/** Blocks input again after the controller has possessed another pawn (a respawn), which resets its ignore-input counters. */
+void UTransitionManagerSubsystem::UpdateInputBlock()
+{
+	APlayerController* PC = InputBlockedController.Get();
+	if (!PC || PC->GetPawn() == InputBlockedPawn.Get())
+	{
+		return;
+	}
+
+	InputBlockedPawn = PC->GetPawn();
+	HidePawn(PC->GetPawn());
+
+	// Call AController's version, which reads the plain counter, in case a game class overrides it.
+	// Counting twice would leave input blocked for good.
+	if (!PC->AController::IsMoveInputIgnored())
+	{
+		PC->SetIgnoreMoveInput(true);
+	}
+	if (!PC->AController::IsLookInputIgnored())
+	{
+		PC->SetIgnoreLookInput(true);
+	}
 }
 
 /** Emergency cleanup: stops the effect, restores player input, stops audio, and resets all state flags. */
@@ -652,13 +741,7 @@ void UTransitionManagerSubsystem::ForceClear()
 
 	CleanupAndPoolCurrentEffect();
 
-	// Reset Input
-	if (APlayerController* PC = GetOrCachePlayerController())
-	{
-		// Force disable cinematic mode
-		PC->SetCinematicMode(false, true, true, true, true);
-	}
-
+	UnblockInput();
 	StopAndClearAudio();
 
 	// Reset Flags
@@ -849,13 +932,14 @@ void UTransitionManagerSubsystem::BeginTransition(UTransitionPreset* Preset, ETr
 		}
 	}
 
-	// Block Input
+	// The previous step of a sequence may have blocked input for this one, which does not want it.
 	if (CurrentPreset->bAutoBlockInput)
 	{
-		if (APlayerController* PC = GetOrCachePlayerController())
-		{
-			PC->SetCinematicMode(true, true, true, true, true);
-		}
+		BlockInput();
+	}
+	else
+	{
+		UnblockInput();
 	}
 
 	OnTransitionStarted.Broadcast();
@@ -971,16 +1055,7 @@ void UTransitionManagerSubsystem::EndTransition()
 
 	StopAndClearAudio();
 	CleanupAndPoolCurrentEffect();
-
-	// Restore Input
-	if (CurrentPreset && CurrentPreset->bAutoBlockInput)
-	{
-		// Use cached controller to restore input
-		if (APlayerController* PC = CachedPlayerController.Get())
-		{
-			PC->SetCinematicMode(false, true, true, true, true);
-		}
-	}
+	UnblockInput();
 
 	bIsTransitionActive = false;
 	// bHasCompleted preserved — reset by StartTransition() / ReverseTransition() / ForceClear()

@@ -33,6 +33,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSequenceCompleted);
 /** Delegate broadcast each time a sequence advances to a new entry (including the first). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSequenceStepChanged, int32, StepIndex);
 
+class AHUD;
+class APawn;
 class APlayerController;
 class UAudioComponent;
 class UTransitionSequence;
@@ -62,7 +64,7 @@ public:
 	/** Updates active transition progress each frame. */
 	virtual void Tick(float DeltaTime) override;
 
-	/** Returns true when a transition is active and needs ticking. */
+	/** Returns true when a transition is active or input is blocked. */
 	virtual bool IsTickable() const override;
 
 	/** Always true. Whether a transition plays while the game is paused is decided per preset, in Tick. */
@@ -292,8 +294,20 @@ private:
 	/** Cleans up the current effect and returns it to the object pool. */
 	void CleanupAndPoolCurrentEffect();
 
-	/** Returns the cached player controller, refreshing the cache if stale. */
-	APlayerController* GetOrCachePlayerController();
+	/**
+	 * Blocks movement and look input of the first local player for a preset with bAutoBlockInput,
+	 * and hides the player's pawn and HUD. No-op if input is already blocked.
+	 */
+	void BlockInput();
+
+	/** Hides a visible pawn until UnblockInput. */
+	void HidePawn(APawn* Pawn);
+
+	/** Takes back exactly what BlockInput has done. No-op if input is not blocked. */
+	void UnblockInput();
+
+	/** Restores the input block after the player has possessed another pawn, which resets it. */
+	void UpdateInputBlock();
 
 	/** Internal helper to return an effect to the pool with size checks. */
 	void ReturnEffectToPool(UObject* EffectObj);
@@ -367,9 +381,17 @@ private:
 	/** The eased progress from the previous tick, used for threshold crossing detection. */
 	float PreviousEasedProgress = 0.0f;
 
-	/** Cached player controller to avoid redundant lookups. */
-	UPROPERTY(Transient)
-	TWeakObjectPtr<APlayerController> CachedPlayerController;
+	/** The controller whose input BlockInput has blocked. Invalid while input is not blocked. */
+	TWeakObjectPtr<APlayerController> InputBlockedController;
+
+	/** The pawn InputBlockedController had when its input was last blocked (see UpdateInputBlock). */
+	TWeakObjectPtr<APawn> InputBlockedPawn;
+
+	/** The HUD BlockInput has hidden. Invalid if there was none or the game had hidden it already. */
+	TWeakObjectPtr<AHUD> HiddenHUD;
+
+	/** The pawn BlockInput has hidden. Invalid if there was none or the game had hidden it already. */
+	TWeakObjectPtr<APawn> HiddenPawn;
 
 	/** Cached default fade preset to avoid runtime loading. */
 	UPROPERTY(Transient)
