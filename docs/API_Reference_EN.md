@@ -35,7 +35,7 @@ Primary functionality is provided via `UTransitionBlueprintLibrary`, implemented
 
 These nodes wait for the transition to complete before proceeding. If the transition is stopped before it completes (`Stop Transition` / `Force Clear`) or fails to start (for example, an invalid preset), `Play Transition And Wait`, `Play Transition And Wait With Duration` and `Play Random Transition And Wait` stop waiting and fire **Completed** anyway, so the Blueprint never waits forever.
 
-While the game is paused, a transition keeps playing if its preset has `bTickWhenPaused` (the default), but Unreal does not update the latent nodes of actors: their **Completed** fires after unpausing, unless the actor ticks during the pause (`Tick Even when Paused` enabled and an `Event Tick` node in the Blueprint). In widget Blueprints **Completed** also fires during the pause.
+While the game is paused, a transition keeps playing if its preset has `bTickWhenPaused` (the default), but Unreal does not update the latent nodes of actors: their **Completed** fires after unpausing, unless the actor ticks during the pause (`Tick Even when Paused` enabled and an active `Event Tick` in the Blueprint). In widget Blueprints **Completed** also fires during the pause.
 
 #### Play Transition And Wait
 

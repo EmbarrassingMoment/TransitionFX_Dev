@@ -28,7 +28,7 @@ Check the following in order. Items 2–4 can be checked without playing: right-
 
 Check `bTickWhenPaused` in your `TransitionPreset`. It is `true` by default; when it is `false`, the transition stops while the game is paused and continues afterwards.
 
-If the transition plays but the nodes after `Play Transition And Wait` do not run, the node is waiting in an actor or a Level Blueprint: Unreal does not update their latent nodes while the game is paused, so `Completed` fires after unpausing. In a widget Blueprint the node also finishes during the pause. In an actor, bind to `OnTransitionCompleted`, which fires during the pause as well, or enable `Tick Even when Paused` (this only works if the Blueprint has an `Event Tick` node, because the actor does not tick otherwise).
+If the transition plays but the nodes after `Play Transition And Wait` do not run, the node is waiting in an actor or a Level Blueprint: Unreal does not update their latent nodes while the game is paused, so `Completed` fires after unpausing. In a widget Blueprint the node also finishes during the pause. In an actor, bind to `OnTransitionCompleted`, which fires during the pause as well, or enable `Tick Even when Paused`. An actor Blueprint also needs an active `Event Tick` for this: the greyed-out one in a new Blueprint does not count until something is connected to it.
 
 ### Q: The transition plays behind my UMG widgets / HUD.
 
@@ -59,7 +59,7 @@ When `bAutoBlockInput` is `true` in the preset (the default), the subsystem make
 - No additional Blueprint logic is needed. `StopTransition` and `ForceClear` unblock input as well.
 - Only movement and look input is ignored. Other input, such as jump or fire actions and clicks on UI widgets, still arrives, and the mouse cursor is not changed. To stop those too, disable your buttons or call `Disable Input` from `OnTransitionStarted`.
 - The player's pawn stays visible, and UMG widgets are not hidden.
-- Input that your game has blocked itself, for example for a cutscene, stays blocked after the transition. A HUD that was already hidden when the transition started stays hidden. If you hide it while the transition is running or covers the screen, hide it again in `OnTransitionCompleted` of the fade-in.
+- Input that your game has blocked itself, for example for a cutscene, stays blocked after the transition. A HUD that was already hidden when the transition started stays hidden. If you hide it while the transition is running or covers the screen, the end of the fade-in shows it again: hide it after the `Completed` pin of the fade-in (`OnTransitionCompleted` is too early), or turn `bAutoBlockInput` off in the presets of both fades.
 
 ### Q: Does TransitionFX work with ServerTravel / seamless travel?
 

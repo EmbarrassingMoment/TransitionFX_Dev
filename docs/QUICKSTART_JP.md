@@ -383,7 +383,7 @@ Play Transition And Wait
 準備が整ったら `Release Hold` を呼ぶことで Forward 遷移が完了状態に移行します（画面は覆われたままです）。その後、手動で `Play Transition And Wait`（Mode: Reverse）を呼び出すことでフェードインを行います。ホールド中に `Reverse Transition` を直接呼ぶ方法もあり、この場合は `Release Hold` なしでホールド中のエフェクトがそのままフェードインします。
 
 > **補足**
-> PostProcess のプリセット（`DA_*`）では、ホールドは別のレベルに引き継がれません（ホールド中の `DA_Widget_*` は、解除してフェードインするまで新しいレベルでも画面に残ります）。`Open Level` によるレベルの切り替えを隠すには、代わりに [`Open Level With Transition And Wait`](#レベル遷移をシームレスに行いたい場合) を使ってください。
+> PostProcess のプリセット（`DA_*`）では、ホールドは別のレベルに引き継がれません（ホールド中の `DA_Widget_*` は、`Reverse Transition` か `Stop Transition` を呼ぶまで新しいレベルでも画面に残ります）。`Open Level` によるレベルの切り替えを隠すには、代わりに [`Open Level With Transition And Wait`](#レベル遷移をシームレスに行いたい場合) を使ってください。
 
 ### 実装ワークフロー
 

@@ -6,7 +6,7 @@
 
 [![Available on Fab](https://img.shields.io/badge/Fab-Available-0096FF?style=flat&logo=epicgames&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.5%2B-black?style=flat&logo=unrealengine&logoColor=white)](https://www.unrealengine.com/)
-[![Version](https://img.shields.io/badge/Version-1.8.1-brightgreen?style=flat)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.8.2-brightgreen?style=flat)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Win64%20%7C%20Linux-blue?style=flat)](Plugins/TransitionFX/TransitionFX.uplugin)
 [![Blueprint](https://img.shields.io/badge/Blueprint-Ready-9B59B6?style=flat&logo=unrealengine&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
@@ -135,7 +135,7 @@ Use the `Play Transition And Wait` node in your Level Blueprint or GameInstance.
     Use the `Play Random Transition And Wait` node to play a random transition from an array of presets.
 
 ### 3. Change Levels with a Transition
-Use the `Open Level With Transition` node to fade out, open a level, and fade back in on the new level automatically. The latent `Open Level With Transition And Wait` node does the same and fires `Completed` once the fade-out finishes and `OpenLevel` is called. It does not wait for the new level to finish loading.
+Use the `Open Level With Transition` node to fade out, open a level, and fade back in on the new level automatically. The latent `Open Level With Transition And Wait` node does the same and fires `Completed` when the fade-out has finished, just before the level is opened. It does not wait for the new level to finish loading.
 
 ![Open Level With Transition And Wait node](docs/images/quickstart_open_level_bp.png)
 
@@ -234,7 +234,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Play Random Transition And Wait** | Plays a randomly chosen preset from an array. |
 | **Play Sequence And Wait** | Plays a `TransitionSequence`, including all loops, and then continues. |
 | **Open Level With Transition** | Fades out, opens the level, and fades back in on the new level automatically. |
-| **Open Level With Transition And Wait** | Latent version of the above. `Completed` fires right after the fade-out finishes and `OpenLevel` is called. |
+| **Open Level With Transition And Wait** | Latent version of the above. `Completed` fires when the fade-out has finished, just before the level is opened. |
 | **Quick Fade To Black / Quick Fade From Black** | Fire-and-forget black fade using the bundled `DA_FadeToBlack` preset. No preset setup is needed. |
 | **Is Any Transition Playing** | Returns true if a transition is active. |
 | **Apply Easing** | Pure math node that applies an `ETransitionEasing` curve to an alpha value. |

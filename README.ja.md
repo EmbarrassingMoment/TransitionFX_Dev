@@ -6,7 +6,7 @@
 
 [![Available on Fab](https://img.shields.io/badge/Fab-Available-0096FF?style=flat&logo=epicgames&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.5%2B-black?style=flat&logo=unrealengine&logoColor=white)](https://www.unrealengine.com/)
-[![Version](https://img.shields.io/badge/Version-1.8.1-brightgreen?style=flat)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.8.2-brightgreen?style=flat)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Win64%20%7C%20Linux-blue?style=flat)](Plugins/TransitionFX/TransitionFX.uplugin)
 [![Blueprint](https://img.shields.io/badge/Blueprint-Ready-9B59B6?style=flat&logo=unrealengine&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
@@ -146,7 +146,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
     `Play Random Transition And Wait` ノードを使用すると、プリセットの配列からランダムにトランジションを再生できます。
 
 ### 3. トランジション付きでレベルを切り替える
-`Open Level With Transition` ノードを使うと、フェードアウト → レベルのオープン → 新しいレベルでのフェードインまでを自動で行います。Latent 版の `Open Level With Transition And Wait` ノードも同じ処理を行い、フェードアウトが完了して `OpenLevel` が呼ばれた直後に `Completed` が発火します。新しいレベルのロード完了は待ちません。
+`Open Level With Transition` ノードを使うと、フェードアウト → レベルのオープン → 新しいレベルでのフェードインまでを自動で行います。Latent 版の `Open Level With Transition And Wait` ノードも同じ処理を行い、フェードアウトが完了した時点（レベルが開く直前）で `Completed` が発火します。新しいレベルのロード完了は待ちません。
 
 ![Open Level With Transition And Wait ノード](docs/images/quickstart_open_level_bp.png)
 
@@ -245,7 +245,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Play Random Transition And Wait** | プリセットの配列からランダムに選んで再生します。 |
 | **Play Sequence And Wait** | `TransitionSequence` をループも含めて最後まで再生してから続行します。 |
 | **Open Level With Transition** | フェードアウト、レベルのオープン、新しいレベルでのフェードインを自動で行います。 |
-| **Open Level With Transition And Wait** | 上の Latent 版です。フェードアウトが完了して `OpenLevel` が呼ばれた直後に `Completed` が発火します。 |
+| **Open Level With Transition And Wait** | 上の Latent 版です。フェードアウトが完了した時点（レベルが開く直前）で `Completed` が発火します。 |
 | **Quick Fade To Black / Quick Fade From Black** | 同梱の `DA_FadeToBlack` プリセットで黒フェードを行います。完了は待たず、プリセットの準備も不要です。 |
 | **Is Any Transition Playing** | トランジションが再生中なら true を返します。 |
 | **Apply Easing** | アルファ値に `ETransitionEasing` のカーブを適用する Pure な数学ノードです。 |

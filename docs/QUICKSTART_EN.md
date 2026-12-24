@@ -383,7 +383,7 @@ Normally, a transition completes automatically when progress reaches 1.0, but by
 Once preparations are complete, calling `Release Hold` transitions the Forward transition to the completed state; the screen stays covered. After that, fade-in is performed by manually calling `Play Transition And Wait` (Mode: Reverse). Alternatively, call `Reverse Transition` directly while holding — it fades the held effect back in without `Release Hold`.
 
 > **Note**
-> With the post-process presets (`DA_*`), a hold does not carry over to another level. (A held `DA_Widget_*` transition stays on screen in the new level until you release and reverse it.) To cover a level change with `Open Level`, use [`Open Level With Transition And Wait`](#when-making-level-transitions-seamless) instead.
+> With the post-process presets (`DA_*`), a hold does not carry over to another level. (A held `DA_Widget_*` transition stays on screen in the new level until you call `Reverse Transition` or `Stop Transition`.) To cover a level change with `Open Level`, use [`Open Level With Transition And Wait`](#when-making-level-transitions-seamless) instead.
 
 ### Implementation Workflow
 

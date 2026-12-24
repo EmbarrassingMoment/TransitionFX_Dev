@@ -35,7 +35,7 @@ TransitionFXプラグインは、主に以下のコンポーネントで構成�
 
 これらのノードは、遷移が完了するまで実行を待機します。遷移が完了前に停止された場合（`Stop Transition` / `Force Clear`）や開始に失敗した場合（無効なプリセットなど）、`Play Transition And Wait`、`Play Transition And Wait With Duration`、`Play Random Transition And Wait` は待機をやめて **Completed** を実行するため、Blueprint が待ち続けることはありません。
 
-ゲームのポーズ中、プリセットの `bTickWhenPaused` が有効（デフォルト）ならトランジションは再生され続けますが、Unreal はアクターの Latent ノードを更新しません。アクターがポーズ中もティックしている（`Tick Even when Paused` が有効で、ブループリントに `Event Tick` ノードがある）場合を除き、**Completed** はポーズを解除してから実行されます。ウィジェットブループリントではポーズ中でも **Completed** が実行されます。
+ゲームのポーズ中、プリセットの `bTickWhenPaused` が有効（デフォルト）ならトランジションは再生され続けますが、Unreal はアクターの Latent ノードを更新しません。アクターがポーズ中もティックしている（`Tick Even when Paused` が有効で、ブループリントに有効な `Event Tick` がある）場合を除き、**Completed** はポーズを解除してから実行されます。ウィジェットブループリントではポーズ中でも **Completed** が実行されます。
 
 #### Play Transition And Wait
 

@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.8.2] - 2026-12-24
+
+### Changed
+
+- Plugin version bumped to **1.8.2** (`TransitionFX.uplugin` `VersionName`); README (EN/JA) version badge updated to match.
+- **`bTickWhenPaused` is on by default, and turning it off now works.** The setting had no effect before: every transition kept playing while the game was paused. That is now what the default says, so presets that never changed the setting play as in 1.8.1. A preset with the setting off freezes until the game is unpaused, except for the fade-out of a level transition, which always plays. If you had left the setting off and expected the transition to wait, turn it off again in the preset.
+- **`bAutoBlockInput` no longer hides the player's pawn.** The setting is on in every bundled preset, and a third-person character was missing from the automatic fade-in after a level change and popped in when it ended. The HUD (`AHUD`) is still hidden, because it is drawn on top of post-process effects. To hide the pawn as before, call `Set Actor Hidden In Game` in `OnTransitionStarted`.
+- `Open Level With Transition And Wait` fires **Completed** as soon as the fade-out has completed, just before the level is opened. In 1.8.1 it fired in the frame in which the level was opened.
+- C++: `UTransitionSequencePlayer` is driven by the subsystem instead of a world timer and a binding on `OnTransitionCompleted`. `Stop()` and `IsDispatchingStep()` are gone; use `UTransitionManagerSubsystem::StopSequence()`.
+- README, FAQ, Quick Start and API Reference (EN/JA), the Preview Tool manual and `Plugins/TransitionFX/AGENTS.md` describe the changes above, and wrong statements in them are corrected: what `Invert` does in each mode, the descriptions of 8 effects, parameter names that do not exist (`Spin`, `RandomDelay`, `Intensity`), what `bAutoBlockInput` blocks, and which nodes cancel a level transition. New: how to use TransitionFX with `ServerTravel`.
+- Dev tooling only: `fix_full_coverage.py` patches the five master materials listed under Fixed, and the widget-layer variants of three of them, in place.
+
+### Fixed
+
+- **The automatic fade-in is no longer skipped after a long level load.** The time the level took to load counted as time the fade-in had already played: after a load of 0.99 seconds, a 1 second fade-in was visible for 0.011 seconds. A long frame now advances a transition by 0.1 seconds at most, and by nothing before its first frame has been shown.
+- **A transition started from an event no longer flashes.** A *Forward* transition started in a handler such as `OnTransitionCompleted` was drawn for one frame at the material's default `Progress`, half covered for most effects.
+- **The preset's `Priority` counts.** The effect was blended as if its priority were 0, so the material of a post-process volume in the level could be drawn over a finished fade-out.
+- **Input blocking releases exactly what it has blocked.** A sequence that went from a preset with `bAutoBlockInput` to one without it left movement and look input blocked for good. Ending a transition also showed a HUD that the game had hidden before the transition, and ended the cinematic mode of a Level Sequence that was playing. A dedicated server no longer blocks a remote player, and the block now also applies to a player controller that replaces the blocked one while the effect is on screen (a widget-layer hold across *Open Level*, a network client that joins a server).
+- `Open Level With Transition` ignores repeated calls for the level that is already being opened. Clicking a button several times used to start the fade-out again each time.
+- `Open Level With Transition And Wait` opens the level even if the object that called it is destroyed, or the game is paused, during the fade-out. The screen stayed covered for good before.
+- Events that start, invert or stop a transition while another one is being updated (`OnTransitionProgressChanged`, `OnProgressThresholdReached`, `OnTransitionCompleted`) no longer make the new transition complete at once or a stopped one report completion.
+- `Stop Transition` during a sequence stops the sequence. Before, `Is Sequence Playing` stayed true and *Play Sequence And Wait* never finished. The delay between two entries is no longer stretched by slow motion, and like the entries themselves it goes on while the game is paused (unless `bTickWhenPaused` is off). An entry whose material has no `Progress` parameter no longer leaves the previous picture on the screen.
+- Several game instances in one process (PIE with several players): a prepared fade-in is no longer used up by the level load of another player, and `TransitionFX.ForceClear` works for all of them.
+- `Async Load Transition Presets` fires `On Complete` when all references in the list are null, and skips null references.
+- `Open Level With Transition` works in the `BeginPlay` of a level that has just been loaded, for example from a boot level. The transition was cancelled right away, and the level never opened.
+- **Diamond, Triangle, Split, Sliding Door and Spiral cover the whole screen at every aspect ratio.** Their end point was a fixed number, or left the `Density` of the spiral out, so a completed fade-out left gaps on wide, narrow or upright screens. Share of the screen that 1.8.1 left uncovered: Diamond 3.1 % at 21:9 and 29.6 % at 32:9, Triangle 0.7 % and 17.7 %, Split 5.3 % at 32:9, Sliding Door 0.06 % at 32:9, Spiral 0.5 % at 4:3 and 53 % at 9:16. The end point now follows the shape of the screen; at 16:9 the effects look as before. `DA_Widget_Diamond`, `DA_Widget_Split` and `DA_Widget_SlidingDoor` have the same fix. With a raised `Smoothness`, Sliding Door now also reaches the end, and *Reverse* + *Invert* with Spiral closes the center of the screen. The materials were edited in place and saved with UE 5.5; parameters and presets are unchanged, and the pixel shaders grow by 4 instructions at most (UE 5.8).
+
 ## [1.8.1] - 2026-12-21
 
 ### Changed
