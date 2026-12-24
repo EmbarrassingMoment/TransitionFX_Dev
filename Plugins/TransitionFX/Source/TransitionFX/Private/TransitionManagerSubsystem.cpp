@@ -17,6 +17,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/GameInstance.h"
+#include "Engine/PendingNetGame.h"
 #include "Engine/World.h"
 #include "Curves/CurveFloat.h"
 #include "HAL/IConsoleManager.h"
@@ -427,6 +428,20 @@ void UTransitionManagerSubsystem::QueueLevelOpen(FName LevelName)
 	bIsLevelFadeOutPending = false;
 	bIsLevelOpenQueued = true;
 	LevelOpenQueuedFrame = GFrameCounter;
+	bWasTravelRequestedBeforeQueue = IsTravelRequested();
+}
+
+/** Returns true if the engine is about to open a level, is connecting to a server, or is in a seamless travel. */
+bool UTransitionManagerSubsystem::IsTravelRequested() const
+{
+	const FWorldContext* WorldContext = GetGameInstance()->GetWorldContext();
+	if (WorldContext && (!WorldContext->TravelURL.IsEmpty() || WorldContext->PendingNetGame))
+	{
+		return true;
+	}
+
+	const UWorld* World = GetWorld();
+	return World && (!World->NextURL.IsEmpty() || World->IsInSeamlessTravel());
 }
 
 /**
@@ -443,11 +458,10 @@ void UTransitionManagerSubsystem::OpenQueuedLevel()
 	// The auto-reverse fade-in stays prepared for the next level load.
 	bIsLevelOpenQueued = false;
 
-	// The game may have asked for a level itself after the fade-out, e.g. from the Completed pin of
-	// OpenLevelWithTransitionAndWait to add options. OpenLevel would replace that request.
-	const UWorld* World = GetWorld();
-	const FWorldContext* WorldContext = GetGameInstance()->GetWorldContext();
-	if ((WorldContext && !WorldContext->TravelURL.IsEmpty()) || (World && !World->NextURL.IsEmpty()))
+	// The game may have asked for a level itself since the fade-out completed, e.g. from the Completed
+	// pin of OpenLevelWithTransitionAndWait to add options. OpenLevel would replace that request. An
+	// older one (a server waits a few seconds before it travels) is replaced, as OpenLevel does.
+	if (!bWasTravelRequestedBeforeQueue && IsTravelRequested())
 	{
 		UE_LOG(LogTransitionFX, Log, TEXT("OpenLevelWithTransition: '%s' is not opened, because another level has been requested after the fade-out."), *PendingLevelName.ToString());
 		return;
@@ -735,15 +749,18 @@ void UTransitionManagerSubsystem::UpdateInputBlock()
 		return;
 	}
 
-	APlayerController* PC = InputBlockedController.Get();
+	const UGameInstance* GameInstance = GetGameInstance();
+	APlayerController* PC = GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr;
 	if (!PC)
 	{
-		const UGameInstance* GameInstance = GetGameInstance();
-		PC = GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr;
-		if (!PC)
-		{
-			return;
-		}
+		return;
+	}
+
+	if (PC != InputBlockedController.Get())
+	{
+		// The first controller, or one that has replaced the blocked one. That one may still exist.
+		UnblockInput();
+		bIsInputBlocked = true;
 
 		InputBlockedController = PC;
 		InputBlockedPawn = PC->GetPawn();
@@ -753,15 +770,17 @@ void UTransitionManagerSubsystem::UpdateInputBlock()
 
 		// Do not wait for the next tick after a respawn. If the game set an input lock of its own
 		// before that, it would be taken for this one, and released at the end of the transition.
+		// (The engine has no such event on a network client.)
 		PC->GetOnNewPawnNotifier().AddWeakLambda(this, [this](APawn*) { UpdateInputBlock(); });
 	}
 	else
 	{
-		// On a network client the server confirms a possession some time after the pawn has changed,
-		// and that resets the counters once more. AcknowledgedPawn changes with it.
+		// Losing the pawn does not reset the counters. On a network client the server confirms a
+		// possession some time after the pawn has changed, and that resets them once more:
+		// AcknowledgedPawn changes with it.
 		const TWeakObjectPtr<APawn> Pawn = PC->GetPawn();
 		const TWeakObjectPtr<APawn> AcknowledgedPawn = PC->AcknowledgedPawn.Get();
-		const bool bHasPossessed = Pawn != InputBlockedPawn || AcknowledgedPawn != InputBlockedAcknowledgedPawn;
+		const bool bHasPossessed = (Pawn.IsValid() && Pawn != InputBlockedPawn) || AcknowledgedPawn != InputBlockedAcknowledgedPawn;
 		InputBlockedPawn = Pawn;
 		InputBlockedAcknowledgedPawn = AcknowledgedPawn;
 

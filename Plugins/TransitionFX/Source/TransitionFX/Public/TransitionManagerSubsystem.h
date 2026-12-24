@@ -442,8 +442,14 @@ private:
 	/** GFrameCounter when bIsLevelOpenQueued was set (see OpenQueuedLevel). */
 	uint64 LevelOpenQueuedFrame = 0;
 
+	/** IsTravelRequested when bIsLevelOpenQueued was set (see OpenQueuedLevel). */
+	bool bWasTravelRequestedBeforeQueue = false;
+
 	/** Has LevelName opened by the next frame's Tick. */
 	void QueueLevelOpen(FName LevelName);
+
+	/** Returns true if the engine is already on its way to another level. */
+	bool IsTravelRequested() const;
 
 	/** Opens the queued level once the frame it was queued in is over. */
 	void OpenQueuedLevel();
