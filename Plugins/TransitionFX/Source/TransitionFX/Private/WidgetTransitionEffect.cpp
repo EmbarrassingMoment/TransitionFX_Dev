@@ -33,6 +33,8 @@ void UWidgetTransitionEffect::Initialize(UWorld* World, UTransitionPreset* Prese
 	// in memory across level travel. The material is kept while the effect waits in the pool.
 	if (!TransitionFXMaterialUtils::AcquireTransitionMID(DynamicMaterial, Preset->TransitionMaterial, this))
 	{
+		// Do not keep showing the material of the previous sequence entry.
+		Cleanup();
 		return;
 	}
 

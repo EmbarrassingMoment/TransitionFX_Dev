@@ -30,6 +30,8 @@ void UPostProcessTransitionEffect::Initialize(UWorld* World, UTransitionPreset* 
 	// UWidgetTransitionEffect; the material is kept while the effect waits in the pool.
 	if (!TransitionFXMaterialUtils::AcquireTransitionMID(DynamicMaterial, Preset->TransitionMaterial, this))
 	{
+		// Do not keep showing the material of the previous sequence entry.
+		Cleanup();
 		return;
 	}
 
@@ -57,7 +59,14 @@ void UPostProcessTransitionEffect::Initialize(UWorld* World, UTransitionPreset* 
 	if (SpawnedVolume)
 	{
 		SpawnedVolume->bEnabled = true;
-		SpawnedVolume->Priority = Preset->Priority;
+
+		// The world sorts a volume by its priority once, when the volume registers with it. The
+		// volume has done that already, so it must register again for a new priority to count.
+		if (SpawnedVolume->Priority != Preset->Priority)
+		{
+			SpawnedVolume->Priority = Preset->Priority;
+			SpawnedVolume->ReregisterAllComponents();
+		}
 
 		// Update Weighted Blendables
 		bool bNeedsUpdate = true;
@@ -103,7 +112,7 @@ void UPostProcessTransitionEffect::Cleanup()
 	}
 }
 
-/** Sets the Invert material parameter (1.0 / 0.0). The material uses an If node with a 0.5 threshold. */
+/** Sets the Invert material parameter (1.0 / 0.0). The material uses |Invert - Mask| to flip the mask. */
 void UPostProcessTransitionEffect::SetInvert(bool bInvert)
 {
 	TransitionFXMaterialUtils::SetInvert(DynamicMaterial, bInvert);
