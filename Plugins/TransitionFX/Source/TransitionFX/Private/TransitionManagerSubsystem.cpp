@@ -16,7 +16,6 @@
 #include "Engine/World.h"
 #include "Curves/CurveFloat.h"
 #include "HAL/IConsoleManager.h"
-#include "TimerManager.h"
 #include "PostProcessTransitionEffect.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TransitionFX.h"
@@ -101,13 +100,7 @@ void UTransitionManagerSubsystem::Deinitialize()
 	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
 	FWorldDelegates::OnWorldCleanup.RemoveAll(this);
 
-	// Clear any pending sequence timer and state before releasing the pool
-	if (SequencePlayer)
-	{
-		SequencePlayer->Reset();
-	}
-
-	// Clean up any active transition before releasing the pool
+	// Clean up any active transition or sequence before releasing the pool
 	ForceClear();
 
 	EffectPool.Empty();
@@ -127,6 +120,19 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 	}
 
 	DeltaTime = LimitDeltaTime(DeltaTime);
+
+	// Between two entries of a sequence: wait, then start the next entry.
+	if (IsSequencePlaying())
+	{
+		SequencePlayer->Tick(DeltaTime);
+
+		// The next entry has replaced the transition, the sequence has finished, or a handler of
+		// either has stopped it.
+		if (!bIsTransitionActive || !CurrentPreset)
+		{
+			return;
+		}
+	}
 
 	float Duration = CurrentPreset->DefaultDuration;
 	float BaseDelta = (Duration > 0.0f) ? (DeltaTime / Duration) : 1.0f;
@@ -151,7 +157,15 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 		CurrentEffect->UpdateProgress(EasedProgress);
 	}
 
+	// The handlers of the broadcasts below may start, invert or stop a transition. The values above
+	// then belong to a transition that is over, so this tick ends (see TransitionSerial).
+	const uint32 Serial = TransitionSerial;
+
 	OnTransitionProgressChanged.Broadcast(EasedProgress);
+	if (TransitionSerial != Serial)
+	{
+		return;
+	}
 
 	// Check Progress Thresholds
 	for (int32 i = 0; i < ProgressThresholds.Num(); ++i)
@@ -165,6 +179,10 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 			{
 				ThresholdFired[i] = true;
 				OnProgressThresholdReached.Broadcast(T);
+				if (TransitionSerial != Serial)
+				{
+					return;
+				}
 			}
 		}
 	}
@@ -173,59 +191,64 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 	// Check Completion
 	if (CurrentMode == ETransitionMode::Reverse)
 	{
-		if (RawProgress <= 0.0f)
+		if (RawProgress > 0.0f)
 		{
-			if (!bHasCompleted)
-			{
-				bHasCompleted = true;
-				OnTransitionCompleted.Broadcast();
-
-				// A completion handler may already have started, reversed, or stopped a
-				// transition; only finish this one if it is still the completed transition.
-				// Defer cleanup to FinishSequence / hot-swap when a sequence is playing,
-				// so the effect stays rendering between steps and no background frame is exposed.
-				if (bHasCompleted && bIsTransitionActive && bAutoStopOnReverseComplete && !IsSequencePlaying())
-				{
-					FinishCompletedTransition();
-				}
-			}
+			return;
 		}
 	}
 	else
 	{
-		if (RawProgress >= 1.0f)
+		if (RawProgress < 1.0f)
 		{
-			if (bShouldHoldAtMax && !bIsHolding && !bHasCompleted)
-			{
-				bIsHolding = true;
-				OnTransitionHoldStarted.Broadcast();
-				return;
-			}
-
-			if (bIsHolding)
-			{
-				CurrentProgress = 1.0f;
-				return;
-			}
-
-			if (!bHasCompleted)
-			{
-				bHasCompleted = true;
-				OnTransitionCompleted.Broadcast();
-
-				// Finish forward transitions that are not holding: one that ends revealed is
-				// stopped, one that ends covering the screen (a fade-out) keeps its effect on
-				// screen without ticking. A completion handler may already have started,
-				// reversed, or stopped a transition, in which case there is nothing to finish.
-				// During a sequence, StartTransition for the next step hot-swaps the effect,
-				// and FinishSequence finishes the final step, so skip this here to keep the
-				// rendered frame covered (no background flash between steps).
-				if (bHasCompleted && bIsTransitionActive && !IsSequencePlaying())
-				{
-					FinishCompletedTransition();
-				}
-			}
+			return;
 		}
+
+		if (bIsHolding)
+		{
+			CurrentProgress = 1.0f;
+			return;
+		}
+
+		if (bShouldHoldAtMax && !bHasCompleted)
+		{
+			bIsHolding = true;
+			OnTransitionHoldStarted.Broadcast();
+			return;
+		}
+	}
+
+	if (!bHasCompleted)
+	{
+		CompleteTransition();
+	}
+}
+
+/** Broadcasts OnTransitionCompleted, then ends the transition or lets the running sequence go on. */
+void UTransitionManagerSubsystem::CompleteTransition()
+{
+	bHasCompleted = true;
+
+	const uint32 Serial = TransitionSerial;
+	OnTransitionCompleted.Broadcast();
+
+	// A completion handler may already have started, inverted or stopped a transition (the serial
+	// has changed) or reversed this one (it is no longer completed). Then there is nothing to finish.
+	if (TransitionSerial != Serial || !bHasCompleted)
+	{
+		return;
+	}
+
+	if (IsSequencePlaying())
+	{
+		// Keep the effect on screen: the next entry replaces it in one step, so that no frame
+		// between two entries shows the background. FinishSequence finishes the last entry.
+		SequencePlayer->OnStepCompleted();
+	}
+	else if (CurrentMode == ETransitionMode::Forward || bAutoStopOnReverseComplete)
+	{
+		// A transition that ends revealed is stopped, one that ends covering the screen (a
+		// fade-out) keeps its effect on screen without ticking.
+		FinishCompletedTransition();
 	}
 }
 
@@ -618,8 +641,6 @@ void UTransitionManagerSubsystem::ForceClear()
 {
 	UE_LOG(LogTransitionFX, Warning, TEXT("TransitionFX: Force Clear Executed."));
 
-	// Tear down any active sequence first so its transient delegate binding is released
-	// before we clean up the current effect.
 	if (SequencePlayer)
 	{
 		SequencePlayer->Reset();
@@ -641,6 +662,7 @@ void UTransitionManagerSubsystem::ForceClear()
 	StopAndClearAudio();
 
 	// Reset Flags
+	++TransitionSerial;
 	bIsTransitionActive = false;
 	bHasCompleted = false;
 	bAutoStopOnReverseComplete = false;
@@ -676,11 +698,23 @@ TStatId UTransitionManagerSubsystem::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UTransitionManagerSubsystem, STATGROUP_Tickables);
 }
 
+/** Starts a transition on behalf of the game: a running sequence is cancelled first. */
+void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, bool bHoldAtMax, FTransitionParameters OverrideParams)
+{
+	if (IsSequencePlaying())
+	{
+		UE_LOG(LogTransitionFX, Warning, TEXT("StartTransition called while a sequence is playing. Cancelling sequence."));
+		StopSequence();
+	}
+
+	BeginTransition(Preset, Mode, PlaySpeed, bInvert, bHoldAtMax, MoveTemp(OverrideParams), /*bIsSequenceStep=*/false);
+}
+
 /**
  * Begins a new transition: stops any active one, creates or reuses an effect from the pool,
  * initializes audio, blocks input if configured, and broadcasts OnTransitionStarted.
  */
-void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, bool bHoldAtMax, FTransitionParameters OverrideParams)
+void UTransitionManagerSubsystem::BeginTransition(UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, bool bHoldAtMax, FTransitionParameters OverrideParams, bool bIsSequenceStep)
 {
 	if (!Preset || !Preset->IsPlayable())
 	{
@@ -705,20 +739,10 @@ void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETr
 		OverrideParams.VectorParams.Add(TransitionFXConfig::ColorParamName, Preset->TransitionColor);
 	}
 
-	// An external StartTransition call interrupts any running sequence.
-	// Internal per-step dispatches from the sequence player set its dispatching
-	// flag to bypass this guard.
-	const bool bIsDispatchingSequenceStep = SequencePlayer && SequencePlayer->IsDispatchingStep();
-	if (IsSequencePlaying() && !bIsDispatchingSequenceStep)
-	{
-		UE_LOG(LogTransitionFX, Warning, TEXT("StartTransition called while a sequence is playing. Cancelling sequence."));
-		StopSequence();
-	}
-
-	// Hot-swap path: during a sequence step dispatch, keep the previous effect
+	// Hot-swap path: between the steps of a sequence, keep the previous effect
 	// rendering until the new one is initialized so no frame exposes the
 	// background between steps.
-	const bool bHotSwap = bIsDispatchingSequenceStep && bIsTransitionActive && CurrentEffect;
+	const bool bHotSwap = bIsSequenceStep && bIsTransitionActive && CurrentEffect;
 
 	if (bHotSwap)
 	{
@@ -732,13 +756,14 @@ void UTransitionManagerSubsystem::StartTransition(UTransitionPreset* Preset, ETr
 		// no frame exposes the background.
 		if (bIsTransitionActive || bIsCoveringScreen)
 		{
-			StopTransition();
+			EndTransition();
 		}
 
 		// Ensure previous audio is stopped.
 		StopAndClearAudio();
 	}
 
+	++TransitionSerial;
 	CurrentPreset = Preset;
 	CurrentMode = Mode;
 	CurrentPlaySpeed = FMath::Max(0.01f, PlaySpeed);
@@ -879,6 +904,7 @@ void UTransitionManagerSubsystem::InvertTransition(bool bAutoComplete)
 	}
 
 	// Reactivate transition in forward mode with inverted mask
+	++TransitionSerial;
 	CurrentMode = ETransitionMode::Forward;
 	CurrentProgress = 0.0f;
 	PreviousEasedProgress = 0.0f;
@@ -890,12 +916,23 @@ void UTransitionManagerSubsystem::InvertTransition(bool bAutoComplete)
 	PlaybackStartFrame = GFrameCounter;
 }
 
+/** Stops the active transition on behalf of the game. The transition of a sequence stops the whole sequence. */
+void UTransitionManagerSubsystem::StopTransition()
+{
+	if (SequencePlayer)
+	{
+		SequencePlayer->Reset();
+	}
+
+	EndTransition();
+}
+
 /**
- * Stops the active transition (or removes an effect kept covering the screen): cleans up
+ * Ends the active transition (or removes an effect kept covering the screen): cleans up
  * the effect, stops audio, restores input, and resets state. Cancels a level transition
  * whose fade-out has not completed yet.
  */
-void UTransitionManagerSubsystem::StopTransition()
+void UTransitionManagerSubsystem::EndTransition()
 {
 	// Stopping the fade-out of a level transition before it completes (directly, or through
 	// StartTransition replacing it) cancels the level transition; otherwise the next transition
@@ -911,6 +948,8 @@ void UTransitionManagerSubsystem::StopTransition()
 	{
 		return;
 	}
+
+	++TransitionSerial;
 
 	StopAndClearAudio();
 	CleanupAndPoolCurrentEffect();
@@ -944,7 +983,7 @@ void UTransitionManagerSubsystem::FinishCompletedTransition()
 
 	if (!bHasCompleted || !EndsCoveringScreen())
 	{
-		StopTransition();
+		EndTransition();
 		return;
 	}
 
@@ -1048,12 +1087,12 @@ void UTransitionManagerSubsystem::PlaySequence(UTransitionSequence* Sequence)
 	SequencePlayer->Play(Sequence);
 }
 
-/** Stops the currently playing sequence (if any) and the underlying transition. */
+/** Stops the currently playing sequence (if any) and the underlying transition. OnSequenceCompleted is not broadcast. */
 void UTransitionManagerSubsystem::StopSequence()
 {
-	if (SequencePlayer)
+	if (IsSequencePlaying())
 	{
-		SequencePlayer->Stop();
+		StopTransition();
 	}
 }
 

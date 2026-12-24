@@ -4,7 +4,6 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
-#include "Engine/TimerHandle.h"
 #include "TransitionSequencePlayer.generated.h"
 
 class UTransitionManagerSubsystem;
@@ -14,10 +13,10 @@ class UTransitionSequence;
  * Internal playback engine for UTransitionSequence assets.
  *
  * Owned by UTransitionManagerSubsystem (its Outer), which remains the public
- * Blueprint-facing API: the subsystem validates and forwards PlaySequence /
- * StopSequence calls here, while this player drives the subsystem's
- * StartTransition per entry and broadcasts the subsystem's sequence delegates
- * (OnSequenceStepChanged / OnSequenceCompleted).
+ * Blueprint-facing API: the subsystem validates and forwards PlaySequence calls
+ * here, ticks this player, and reports each completed entry. This player starts
+ * the entries through the subsystem and broadcasts the subsystem's sequence
+ * delegates (OnSequenceStepChanged / OnSequenceCompleted).
  */
 UCLASS()
 class TRANSITIONFX_API UTransitionSequencePlayer : public UObject
@@ -32,17 +31,15 @@ public:
 	 */
 	void Play(UTransitionSequence* Sequence);
 
-	/**
-	 * Stops playback mid-flight and stops the underlying transition.
-	 * Does NOT broadcast OnSequenceCompleted (cancellation is not a successful completion).
-	 */
-	void Stop();
+	/** Counts down the delay after a completed entry and starts the next entry once it is over. Called by the subsystem's Tick. */
+	void Tick(float DeltaTime);
+
+	/** Called by the subsystem when the transition of the current entry has completed. */
+	void OnStepCompleted();
 
 	/**
-	 * Clears all playback state (delay timer, delegate binding, current sequence)
-	 * WITHOUT touching the underlying transition or broadcasting delegates.
-	 * Used by the subsystem's ForceClear / Deinitialize teardown, which handles
-	 * the effect cleanup itself.
+	 * Clears all playback state WITHOUT touching the underlying transition or
+	 * broadcasting delegates. The subsystem stops the transition itself.
 	 */
 	void Reset();
 
@@ -52,23 +49,12 @@ public:
 	/** Returns the index of the currently playing entry, or -1 when not playing. */
 	int32 GetCurrentStep() const { return bIsSequencePlaying ? CurrentSequenceStep : INDEX_NONE; }
 
-	/**
-	 * True only while this player is dispatching a per-entry StartTransition call.
-	 * Lets the subsystem's StartTransition distinguish internal sequence-driven
-	 * calls from external callers that should interrupt the sequence.
-	 */
-	bool IsDispatchingStep() const { return bIsDispatchingSequenceStep; }
-
 private:
 	/** Returns the owning subsystem (this player's Outer). */
 	UTransitionManagerSubsystem* GetManager() const;
 
 	/** Begins the entry at StepIndex, or finishes/loops the sequence if out of range. */
 	void StartSequenceStep(int32 StepIndex);
-
-	/** Bound one-shot to the manager's OnTransitionCompleted for each entry. Advances to the next step (with optional DelayAfter). */
-	UFUNCTION()
-	void OnSequenceStepFinished();
 
 	/** Resets playback state, stops the final step's transition, and broadcasts OnSequenceCompleted. */
 	void FinishSequence();
@@ -86,12 +72,12 @@ private:
 	/** True while a sequence is in progress. */
 	bool bIsSequencePlaying = false;
 
-	/**
-	 * Scope-limited flag set by StartSequenceStep while dispatching the per-entry
-	 * StartTransition call. Queried by the subsystem via IsDispatchingStep().
-	 */
-	bool bIsDispatchingSequenceStep = false;
+	/** Index of the entry to start once DelayRemaining has run out, or -1 while an entry is playing. */
+	int32 NextSequenceStep = INDEX_NONE;
 
-	/** Timer handle for DelayAfter between entries. */
-	FTimerHandle SequenceDelayTimerHandle;
+	/** Seconds left of the completed entry's DelayAfter. */
+	float DelayRemaining = 0.0f;
+
+	/** Changes whenever playback starts or ends, so that StartSequenceStep notices a handler that stopped or replaced the sequence. */
+	uint32 PlaybackSerial = 0;
 };

@@ -104,8 +104,8 @@ public:
 
 	/**
 	 * Stops the current transition, or removes the effect that a completed transition
-	 * left covering the screen. Stopping the fade-out of a level transition before it
-	 * completes cancels the level transition.
+	 * left covering the screen. A running sequence is stopped as a whole, like StopSequence.
+	 * Stopping the fade-out of a level transition before it completes cancels the level transition.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX")
 	void StopTransition();
@@ -263,6 +263,18 @@ private:
 	void PlayQuickFade(float Duration, ETransitionMode Mode);
 
 	/**
+	 * Body of StartTransition, also used by the sequence player for each entry. With
+	 * bIsSequenceStep, the effect of the previous entry is replaced without exposing the scene.
+	 */
+	void BeginTransition(UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, bool bHoldAtMax, FTransitionParameters OverrideParams, bool bIsSequenceStep);
+
+	/** Body of StopTransition, without stopping a running sequence. */
+	void EndTransition();
+
+	/** Marks the current transition as completed, broadcasts OnTransitionCompleted, and ends it or hands over to the running sequence. */
+	void CompleteTransition();
+
+	/**
 	 * Ends a transition that has just completed. If it finished with the screen covered,
 	 * the effect is kept on screen (see bIsCoveringScreen); otherwise it is stopped.
 	 */
@@ -330,6 +342,12 @@ private:
 	 * StopTransition / ForceClear, or level travel.
 	 */
 	bool bIsCoveringScreen = false;
+
+	/**
+	 * Changes whenever a transition starts, is inverted or ends. Tick compares it around its
+	 * broadcasts to notice that a handler has replaced or stopped the transition being ticked.
+	 */
+	uint32 TransitionSerial = 0;
 
 	/** GFrameCounter when playback last started, reversed or was inverted (see LimitDeltaTime). */
 	uint64 PlaybackStartFrame = 0;
@@ -410,9 +428,9 @@ private:
 
 	/**
 	 * Lazily created playback engine for transition sequences. Owns all sequence
-	 * state (current sequence, step index, loop iteration, delay timer) and drives
-	 * StartTransition per entry. This subsystem remains the Blueprint-facing API
-	 * and forwards PlaySequence / StopSequence calls to it.
+	 * state (current sequence, step index, loop iteration, delay) and drives
+	 * BeginTransition per entry. This subsystem remains the Blueprint-facing API,
+	 * ticks the player and tells it when an entry's transition has completed.
 	 */
 	UPROPERTY(Transient)
 	TObjectPtr<UTransitionSequencePlayer> SequencePlayer;
