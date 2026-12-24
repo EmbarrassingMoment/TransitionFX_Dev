@@ -142,7 +142,7 @@ void UTransitionManagerSubsystem::Tick(float DeltaTime)
 	CurrentProgress = FMath::Clamp(CurrentProgress, 0.0f, 1.0f);
 	float RawProgress = CurrentProgress;
 
-	float EasedProgress = TransitionFXEasing::Apply(RawProgress, CurrentPreset->EasingType, CurrentPreset->ProgressCurve);
+	float EasedProgress = EaseProgress(RawProgress);
 
 	if (CurrentEffect)
 	{
@@ -536,17 +536,24 @@ TScriptInterface<ITransitionEffect> UTransitionManagerSubsystem::AcquireEffect(U
 	return TScriptInterface<ITransitionEffect>(EffectObj);
 }
 
-/** Initializes the effect for the current transition. Reverse starts at full coverage. */
+/** Initializes the effect for the current transition and shows its start value. */
 void UTransitionManagerSubsystem::SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params)
 {
 	Effect->Initialize(World, Preset);
 	Effect->SetInvert(bInvert);
 	Effect->SetParameters(Params);
 
-	if (CurrentMode == ETransitionMode::Reverse)
-	{
-		Effect->UpdateProgress(1.0f);
-	}
+	// Apply the start progress right away. Otherwise, when the transition is started after this
+	// frame's Tick (e.g. from an OnTransitionCompleted handler), one frame would render at the
+	// material's default Progress, which is halfway for many materials. Reverse starts at full
+	// coverage, whatever the easing curve returns for 1.0.
+	Effect->UpdateProgress(CurrentMode == ETransitionMode::Reverse ? 1.0f : EaseProgress(0.0f));
+}
+
+/** Maps raw progress through the current preset's easing. */
+float UTransitionManagerSubsystem::EaseProgress(float RawProgress) const
+{
+	return TransitionFXEasing::Apply(RawProgress, CurrentPreset->EasingType, CurrentPreset->ProgressCurve);
 }
 
 /** Cleans up the effect and returns it to the pool. */
@@ -847,12 +854,13 @@ void UTransitionManagerSubsystem::InvertTransition(bool bAutoComplete)
 		// Apply the restart progress right away. Otherwise, when called after this frame's
 		// Tick (e.g. from an OnTransitionCompleted handler), the flipped mask would render
 		// for one frame at the old progress (1.0) and briefly expose the scene.
-		CurrentEffect->UpdateProgress(TransitionFXEasing::Apply(0.0f, CurrentPreset->EasingType, CurrentPreset->ProgressCurve));
+		CurrentEffect->UpdateProgress(EaseProgress(0.0f));
 	}
 
 	// Reactivate transition in forward mode with inverted mask
 	CurrentMode = ETransitionMode::Forward;
 	CurrentProgress = 0.0f;
+	PreviousEasedProgress = 0.0f;
 	bShouldHoldAtMax = !bAutoComplete;
 	bIsHolding = false;
 	bHasCompleted = false;

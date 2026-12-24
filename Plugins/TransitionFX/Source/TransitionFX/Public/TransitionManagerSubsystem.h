@@ -242,9 +242,13 @@ private:
 
 	/**
 	 * Prepares Effect for the transition that StartTransition has just set up: initializes it with
-	 * the preset, applies invert and parameter overrides, and shows full coverage for Reverse.
+	 * the preset, applies invert and parameter overrides, and shows the start progress (full
+	 * coverage for Reverse).
 	 */
 	void SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params);
+
+	/** Maps raw progress through the current preset's easing. CurrentPreset must be set. */
+	float EaseProgress(float RawProgress) const;
 
 	/** Cleans up Effect and returns it to the object pool. */
 	void ReleaseEffect(const TScriptInterface<ITransitionEffect>& Effect);
