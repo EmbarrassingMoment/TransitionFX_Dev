@@ -5,6 +5,7 @@
 #include "TransitionFXEasing.h"
 #include "TransitionFXSettings.h"
 #include "Engine/AssetManager.h"
+#include "Engine/Engine.h"
 #include "Engine/StreamableManager.h"
 #include "TransitionPreset.h"
 #include "TransitionSequence.h"
@@ -23,17 +24,44 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TransitionFX.h"
 
-/** Registers console commands, preloads default assets, and binds the post-load-map delegate. */
+namespace
+{
+	/** Force-clears the subsystem of World's game instance, or of every game instance if World has none (e.g. the editor world). */
+	void ForceClearFromConsole(UWorld* World)
+	{
+		TArray<const UGameInstance*> GameInstances;
+		if (World && World->GetGameInstance())
+		{
+			GameInstances.Add(World->GetGameInstance());
+		}
+		else if (GEngine)
+		{
+			for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			{
+				GameInstances.Add(Context.OwningGameInstance);
+			}
+		}
+
+		for (const UGameInstance* GameInstance : GameInstances)
+		{
+			if (UTransitionManagerSubsystem* Manager = UGameInstance::GetSubsystem<UTransitionManagerSubsystem>(GameInstance))
+			{
+				Manager->ForceClear();
+			}
+		}
+	}
+
+	// Registered once for the process: PIE with several players has one subsystem per player.
+	FAutoConsoleCommandWithWorld ForceClearCommand(
+		TEXT("TransitionFX.ForceClear"),
+		TEXT("Forcefully clears any active transition and resets input."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&ForceClearFromConsole));
+}
+
+/** Preloads default assets and binds the level travel delegates. */
 void UTransitionManagerSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-
-	IConsoleManager::Get().RegisterConsoleCommand(
-		TEXT("TransitionFX.ForceClear"),
-		TEXT("Forcefully clears any active transition and resets input."),
-		FConsoleCommandDelegate::CreateUObject(this, &UTransitionManagerSubsystem::ForceClear),
-		ECVF_Default
-	);
 
 	// Preload default assets to avoid hitching during gameplay
 	GetDefaultFadePreset();
@@ -95,11 +123,9 @@ void UTransitionManagerSubsystem::PlayQuickFade(float Duration, ETransitionMode 
 	StartTransition(QuickFadePreset, Mode, 1.0f, false, false, Params);
 }
 
-/** Unregisters console commands, removes delegates, and empties the effect pool. */
+/** Removes delegates, and empties the effect pool. */
 void UTransitionManagerSubsystem::Deinitialize()
 {
-	IConsoleManager::Get().UnregisterConsoleObject(TEXT("TransitionFX.ForceClear"));
-
 	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
 	FWorldDelegates::OnWorldCleanup.RemoveAll(this);
 
@@ -296,24 +322,27 @@ bool UTransitionManagerSubsystem::IsTickable() const
  */
 void UTransitionManagerSubsystem::AsyncLoadTransitionPresets(const TArray<TSoftObjectPtr<UTransitionPreset>>& SoftPresets, FTransitionPreloadCompleteDelegate OnComplete)
 {
-	if (SoftPresets.Num() == 0)
-	{
-		OnComplete.ExecuteIfBound();
-		return;
-	}
-
 	// Create Path List
 	TArray<FSoftObjectPath> ItemsToStream;
 	for (const auto& Ref : SoftPresets)
 	{
-		ItemsToStream.Add(Ref.ToSoftObjectPath());
+		if (!Ref.IsNull())
+		{
+			ItemsToStream.Add(Ref.ToSoftObjectPath());
+		}
+	}
+
+	if (ItemsToStream.IsEmpty())
+	{
+		OnComplete.ExecuteIfBound();
+		return;
 	}
 
 	// Get StreamableManager (from AssetManager)
 	FStreamableManager& Streamable = UAssetManager::GetStreamableManager();
 
 	// Kick Async Load
-	Streamable.RequestAsyncLoad(ItemsToStream, FStreamableDelegate::CreateWeakLambda(this, [this, SoftPresets, OnComplete]()
+	const TSharedPtr<FStreamableHandle> Handle = Streamable.RequestAsyncLoad(ItemsToStream, FStreamableDelegate::CreateWeakLambda(this, [this, SoftPresets, OnComplete]()
 	{
 		// Post-Load Processing
 		TArray<UTransitionPreset*> LoadedPresets;
@@ -331,6 +360,12 @@ void UTransitionManagerSubsystem::AsyncLoadTransitionPresets(const TArray<TSoftO
 		// Notify Completion
 		OnComplete.ExecuteIfBound();
 	}));
+
+	// Without a handle the request was rejected (a malformed path), and the callback never runs.
+	if (!Handle)
+	{
+		OnComplete.ExecuteIfBound();
+	}
 }
 
 /**

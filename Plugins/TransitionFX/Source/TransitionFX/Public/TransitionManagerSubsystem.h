@@ -75,10 +75,10 @@ public:
 
 	// USubsystem Interface
 
-	/** Initializes the subsystem, registers console commands, and preloads default assets. */
+	/** Initializes the subsystem, and preloads default assets. */
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
-	/** Cleans up console commands, delegates, and the effect pool. */
+	/** Cleans up delegates, and the effect pool. */
 	virtual void Deinitialize() override;
 
 	/**
@@ -141,7 +141,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX|System")
 	void PreloadTransitionPresets(const TArray<UTransitionPreset*>& Presets);
 
-	/** Asynchronously loads a list of transition presets and warms up their shaders. */
+	/**
+	 * Asynchronously loads a list of transition presets and warms up their shaders. Null references
+	 * are skipped. OnComplete always fires once. The presets are not kept loaded afterwards: keep a
+	 * reference to those you need.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX|System")
 	void AsyncLoadTransitionPresets(const TArray<TSoftObjectPtr<UTransitionPreset>>& SoftPresets, FTransitionPreloadCompleteDelegate OnComplete);
 
