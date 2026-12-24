@@ -433,16 +433,16 @@ void UTransitionManagerSubsystem::PrepareAutoReverseTransition(UTransitionPreset
 /** Called after a new level is loaded. Triggers the auto-reverse fade-in if one was prepared. */
 void UTransitionManagerSubsystem::OnPostLoadMapWithWorld(UWorld* LoadedWorld)
 {
+	// The delegate is shared by all game instances of the process (PIE with several players), and it
+	// reports a failed load with a null world. A prepared fade-in waits for our own next level.
+	if (!LoadedWorld || LoadedWorld != GetWorld())
+	{
+		return;
+	}
+
 	if (bAutoReverseOnLevelLoad)
 	{
 		bAutoReverseOnLevelLoad = false;
-
-		// Verify the loaded world matches our current world context
-		if (LoadedWorld && LoadedWorld != GetWorld())
-		{
-			UE_LOG(LogTransitionFX, Warning, TEXT("TransitionFX: OnPostLoadMapWithWorld called with mismatched world. Skipping auto-reverse."));
-			return;
-		}
 
 		if (PendingPreset)
 		{
@@ -451,6 +451,10 @@ void UTransitionManagerSubsystem::OnPostLoadMapWithWorld(UWorld* LoadedWorld)
 			// Start Fade In (Forward, Invert=True to go from Black to Clear if using standard mask behavior)
 			StartTransition(PendingPreset, ETransitionMode::Forward, PlaySpeed, true);
 		}
+	}
+	else if (bIsHolding && Cast<UPostProcessTransitionEffect>(CurrentEffect.GetObject()))
+	{
+		UE_LOG(LogTransitionFX, Warning, TEXT("TransitionFX: The level changed while '%s' was holding. Its post-process effect was removed with the old level, so the new level is not covered. To cover a level change, use OpenLevelWithTransition, or call PrepareAutoReverseTransition before opening the level."), *GetNameSafe(CurrentPreset));
 	}
 }
 
@@ -1075,15 +1079,30 @@ bool UTransitionManagerSubsystem::EndsCoveringScreen() const
 }
 
 /**
- * Level travel tears down the world that owns a PostProcess effect's volume and clears all
- * viewport widgets, so a kept covering effect can no longer be shown. Release it here so the
- * effect does not keep references into the old world.
+ * Level travel destroys the world that a PostProcess effect's volume lives in. Let go of it, so that
+ * the effect does not keep references into the old world.
  */
 void UTransitionManagerSubsystem::OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources)
 {
-	if (bIsCoveringScreen && World && World == GetWorld())
+	if (!World || World != GetWorld())
+	{
+		return;
+	}
+
+	// This travel has overtaken a level transition that had not opened its level yet. Its fade-in
+	// stays prepared, for the level that loads instead.
+	bIsLevelFadeOutPending = false;
+	bIsLevelOpenQueued = false;
+
+	if (bIsCoveringScreen)
 	{
 		StopTransition();
+	}
+	else if (UPostProcessTransitionEffect* Effect = bIsTransitionActive ? Cast<UPostProcessTransitionEffect>(CurrentEffect.GetObject()) : nullptr)
+	{
+		// The transition goes on unseen, so that it still completes and code waiting for that
+		// goes on. A widget effect belongs to the viewport and stays visible.
+		Effect->Cleanup();
 	}
 }
 

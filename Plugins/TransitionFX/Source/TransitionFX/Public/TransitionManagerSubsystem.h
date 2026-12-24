@@ -160,7 +160,9 @@ public:
 
 	/**
 	 * Prepares the subsystem for an auto-reverse transition on the next level load.
-	 * Does NOT start any transition immediately.
+	 * Does NOT start any transition immediately. Call it before opening a level yourself
+	 * (Open Level, ServerTravel) behind a finished fade-out or a holding transition, because
+	 * neither of them stays on screen in the new level.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX")
 	void PrepareAutoReverseTransition(UTransitionPreset* Preset, float Duration = 1.0f);
@@ -289,7 +291,7 @@ private:
 	/** Returns true if the current transition ends with the screen covered (Forward without Invert, or Reverse with Invert). */
 	bool EndsCoveringScreen() const;
 
-	/** Releases a kept covering effect when the world it was spawned in is torn down (level travel). */
+	/** Releases what lives in a world that is torn down (level travel): a kept covering effect, and the volume of a playing PostProcess effect. */
 	void OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources);
 
 	/** Cleans up the current effect and returns it to the object pool. */

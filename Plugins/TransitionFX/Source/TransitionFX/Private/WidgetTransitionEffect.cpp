@@ -13,7 +13,8 @@
 /**
  * Creates or reuses the dynamic material instance, then (re)registers a full-screen SImage
  * on the game viewport overlay. Re-running Initialize is safe: the widget is removed and
- * re-added so it survives level travel (which clears all viewport widgets) and Z-order changes.
+ * re-added, which also applies a new Z-order. The overlay belongs to the viewport, so it stays
+ * on screen across level travel until Cleanup removes it.
  */
 void UWidgetTransitionEffect::Initialize(UWorld* World, UTransitionPreset* Preset)
 {
@@ -57,7 +58,8 @@ void UWidgetTransitionEffect::Initialize(UWorld* World, UTransitionPreset* Prese
 	Brush.SetResourceObject(DynamicMaterial);
 	OverlayWidget->SetImage(&Brush);
 
-	// Always remove before adding: makes Initialize idempotent and applies Z-order changes.
+	// Always remove before adding: makes Initialize idempotent, applies Z-order changes, and brings
+	// the overlay back if Remove All Widgets has removed it.
 	RemoveOverlayFromViewport();
 	Viewport->AddViewportWidgetContent(OverlayWidget.ToSharedRef(), Preset->WidgetZOrder);
 	RegisteredViewport = Viewport;
