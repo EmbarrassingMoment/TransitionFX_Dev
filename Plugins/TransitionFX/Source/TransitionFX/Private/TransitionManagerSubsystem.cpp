@@ -57,6 +57,65 @@ namespace
 		TEXT("TransitionFX.ForceClear"),
 		TEXT("Forcefully clears any active transition and resets input."),
 		FConsoleCommandWithWorldDelegate::CreateStatic(&ForceClearFromConsole));
+
+	/** What the two ignore-input counters of a controller hold. */
+	struct FInputLocks
+	{
+		int32 Move = 0;
+		int32 Look = 0;
+	};
+
+	/**
+	 * Sets both counters to zero and returns what they held. Calls AController's versions, which work
+	 * on the plain counters, in case a game class overrides them.
+	 */
+	FInputLocks TakeInputLocks(APlayerController& PC)
+	{
+		FInputLocks Locks;
+		for (; PC.AController::IsMoveInputIgnored(); ++Locks.Move)
+		{
+			PC.AController::SetIgnoreMoveInput(false);
+		}
+		for (; PC.AController::IsLookInputIgnored(); ++Locks.Look)
+		{
+			PC.AController::SetIgnoreLookInput(false);
+		}
+		return Locks;
+	}
+
+	/** Raises both counters by Locks. */
+	void AddInputLocks(APlayerController& PC, const FInputLocks& Locks)
+	{
+		for (int32 i = 0; i < Locks.Move; ++i)
+		{
+			PC.AController::SetIgnoreMoveInput(true);
+		}
+		for (int32 i = 0; i < Locks.Look; ++i)
+		{
+			PC.AController::SetIgnoreLookInput(true);
+		}
+	}
+
+	/**
+	 * Returns true if a possession has taken the input block out of a counter that now holds NumLocks.
+	 * If in doubt it returns false: a lock of the game may then end with the transition, while counting
+	 * the block twice would leave input blocked for good.
+	 */
+	bool HasPossessionResetBlock(int32 NumLocks, bool bIsResettable, bool bWasInCinematicMode, bool bIsInCinematicMode)
+	{
+		if (NumLocks == 0)
+		{
+			return true;
+		}
+		if (bIsResettable)
+		{
+			// The locks are the game's, set after the reset. But if a cinematic was playing, it may have
+			// prevented the reset and ended since.
+			return !bWasInCinematicMode;
+		}
+		// Either the reset did not happen, or a cinematic has started since. Its own lock is then the only one.
+		return bIsInCinematicMode && NumLocks == 1;
+	}
 }
 
 /** Preloads default assets and binds the level travel delegates. */
@@ -718,8 +777,14 @@ void UTransitionManagerSubsystem::UnblockInput()
 	if (APlayerController* PC = InputBlockedController.Get())
 	{
 		PC->GetOnNewPawnNotifier().RemoveAll(this);
-		PC->SetIgnoreMoveInput(false);
-		PC->SetIgnoreLookInput(false);
+		if (bHasBlockedMoveInput)
+		{
+			PC->SetIgnoreMoveInput(false);
+		}
+		if (bHasBlockedLookInput)
+		{
+			PC->SetIgnoreLookInput(false);
+		}
 
 		if (AHUD* HUD = bHasHiddenHUD ? InputBlockedHUD.Get() : nullptr)
 		{
@@ -729,6 +794,9 @@ void UTransitionManagerSubsystem::UnblockInput()
 	}
 
 	bIsInputBlocked = false;
+	bHasBlockedMoveInput = false;
+	bHasBlockedLookInput = false;
+	bHasUnpossessed = false;
 	bHasHiddenHUD = false;
 	InputBlockedController.Reset();
 	InputBlockedPawn.Reset();
@@ -740,9 +808,9 @@ void UTransitionManagerSubsystem::UnblockInput()
  * Applies the input block to the player controller, and again whenever the engine has undone it: a
  * new controller or HUD after travel, or a possession, which resets the ignore-input counters.
  * Called every tick, but leaves the counters alone otherwise, so the game can give the player
- * control back early.
+ * control back early. bAfterPossess is true when the controller has just reported a possession.
  */
-void UTransitionManagerSubsystem::UpdateInputBlock()
+void UTransitionManagerSubsystem::UpdateInputBlock(bool bAfterPossess)
 {
 	if (!bIsInputBlocked)
 	{
@@ -767,11 +835,17 @@ void UTransitionManagerSubsystem::UpdateInputBlock()
 		InputBlockedAcknowledgedPawn = PC->AcknowledgedPawn.Get();
 		PC->SetIgnoreMoveInput(true);
 		PC->SetIgnoreLookInput(true);
+		bHasBlockedMoveInput = true;
+		bHasBlockedLookInput = true;
 
 		// Do not wait for the next tick after a respawn. If the game set an input lock of its own
 		// before that, it would be taken for this one, and released at the end of the transition.
 		// (The engine has no such event on a network client.)
-		PC->GetOnNewPawnNotifier().AddWeakLambda(this, [this](APawn*) { UpdateInputBlock(); });
+		PC->GetOnNewPawnNotifier().AddWeakLambda(this, [this](APawn* NewPawn)
+		{
+			bHasUnpossessed = NewPawn == nullptr;
+			UpdateInputBlock(/*bAfterPossess=*/NewPawn != nullptr);
+		});
 	}
 	else
 	{
@@ -780,21 +854,63 @@ void UTransitionManagerSubsystem::UpdateInputBlock()
 		// AcknowledgedPawn changes with it.
 		const TWeakObjectPtr<APawn> Pawn = PC->GetPawn();
 		const TWeakObjectPtr<APawn> AcknowledgedPawn = PC->AcknowledgedPawn.Get();
-		const bool bHasPossessed = (Pawn.IsValid() && Pawn != InputBlockedPawn) || AcknowledgedPawn != InputBlockedAcknowledgedPawn;
+		const bool bHasNewPawn = Pawn.IsValid() && Pawn != InputBlockedPawn;
+		const bool bHasPossessed = bAfterPossess || bHasNewPawn || AcknowledgedPawn != InputBlockedAcknowledgedPawn;
+
+		// Possessing the same pawn again only reports that it was unpossessed, so the possession is first
+		// seen here. A pawn assigned with SetPawn is not one: that does not reset the counters.
+		if (bHasNewPawn && bHasUnpossessed)
+		{
+			bHasUnpossessed = false;
+			bAfterPossess |= PC->HasAuthority() && Pawn->GetController() == PC;
+		}
 		InputBlockedPawn = Pawn;
 		InputBlockedAcknowledgedPawn = AcknowledgedPawn;
 
 		// Call AController's version, which reads the plain counter, in case a game class overrides
 		// it. Counting twice would leave input blocked for good.
-		if (bHasPossessed && !PC->AController::IsMoveInputIgnored())
+		bool bBlockMove = bHasPossessed && !PC->AController::IsMoveInputIgnored();
+		bool bBlockLook = bHasPossessed && !PC->AController::IsLookInputIgnored();
+		if (bAfterPossess && !(bBlockMove && bBlockLook))
+		{
+			// The game's possession events have run since the reset, and may have locked input. Find
+			// out whether the reset works: the engine skips it for input that a cinematic blocks, and
+			// a game class can override it.
+			const FInputLocks Locks = TakeInputLocks(*PC);
+			AddInputLocks(*PC, { 1, 1 });
+			PC->ResetIgnoreInputFlags();
+			const bool bIsMoveResettable = !PC->AController::IsMoveInputIgnored();
+			const bool bIsLookResettable = !PC->AController::IsLookInputIgnored();
+			TakeInputLocks(*PC);
+			AddInputLocks(*PC, Locks);
+
+			bBlockMove = HasPossessionResetBlock(Locks.Move, bIsMoveResettable, bWasInCinematicMode, PC->bCinematicMode);
+			bBlockLook = HasPossessionResetBlock(Locks.Look, bIsLookResettable, bWasInCinematicMode, PC->bCinematicMode);
+		}
+
+		// Input that is no longer ignored although nothing has reset it was given back by the game. The
+		// end of the transition must not take back the block again: that would release a lock the game
+		// sets from now on. (Ask the controller's own version too: a game class may count for itself.)
+		if (bBlockMove)
 		{
 			PC->SetIgnoreMoveInput(true);
+			bHasBlockedMoveInput = true;
 		}
-		if (bHasPossessed && !PC->AController::IsLookInputIgnored())
+		else if (!PC->AController::IsMoveInputIgnored() && !PC->IsMoveInputIgnored())
+		{
+			bHasBlockedMoveInput = false;
+		}
+		if (bBlockLook)
 		{
 			PC->SetIgnoreLookInput(true);
+			bHasBlockedLookInput = true;
+		}
+		else if (!PC->AController::IsLookInputIgnored() && !PC->IsLookInputIgnored())
+		{
+			bHasBlockedLookInput = false;
 		}
 	}
+	bWasInCinematicMode = PC->bCinematicMode;
 
 	// Hide each HUD once. Remember whether it was visible, so that UnblockInput does not show what
 	// the game has hidden.

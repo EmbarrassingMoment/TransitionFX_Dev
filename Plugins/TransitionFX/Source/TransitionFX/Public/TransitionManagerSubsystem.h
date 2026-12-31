@@ -311,8 +311,11 @@ private:
 	/** Takes back exactly what BlockInput has done. No-op if input is not blocked. */
 	void UnblockInput();
 
-	/** Applies the input block to the current player controller and HUD, and again after a possession, which resets it. */
-	void UpdateInputBlock();
+	/**
+	 * Applies the input block to the current player controller and HUD, and again after a possession, which resets it.
+	 * @param bAfterPossess	True when called from the controller's event for a new pawn.
+	 */
+	void UpdateInputBlock(bool bAfterPossess = false);
 
 	/** Internal helper to return an effect to the pool with size checks. */
 	void ReturnEffectToPool(UObject* EffectObj);
@@ -388,6 +391,21 @@ private:
 
 	/** True from BlockInput to UnblockInput, also while there is no player controller to block. */
 	bool bIsInputBlocked = false;
+
+	/**
+	 * True while InputBlockedController's counter for ignored move input includes the input block.
+	 * False once the game has given control back early.
+	 */
+	bool bHasBlockedMoveInput = false;
+
+	/** The same for look input. */
+	bool bHasBlockedLookInput = false;
+
+	/** True if InputBlockedController has unpossessed its pawn and not reported a new one since. */
+	bool bHasUnpossessed = false;
+
+	/** Whether InputBlockedController was in cinematic mode when UpdateInputBlock last ran. */
+	bool bWasInCinematicMode = false;
 
 	/** True if InputBlockedHUD was visible before the input block has hidden it. */
 	bool bHasHiddenHUD = false;

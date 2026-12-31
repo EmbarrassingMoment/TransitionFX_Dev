@@ -15,7 +15,7 @@ This is an Unreal Engine plugin project: the `TransitionFX` plugin targets UE 5.
 
 **Requirements:** Visual Studio 2022 (C++ Game Development workload), UE 5.8 for this project (the plugin itself supports UE 5.5+), Windows with DX12/SM6 GPU.
 
-**Testing:** No automated test suite. Test manually using:
+**Testing:** Only the input block of `bAutoBlockInput` has automated tests: `Source/TransitionFX_Dev/Tests/InputLockTests.cpp`, run headlessly with the commands at the top of the file (standalone, listen server host, network client). Test everything else manually using:
 - The `L_ShowCase` level (58 presets: 36 of the 37 PostProcess effects — only `DA_LinearWipe` is not referenced — plus the 21 `DA_Widget_*` presets. The preset list lives in the level Blueprint's `PostProcess` variable — a soft-object array, kept in alphabetical order; `Plugins/DevMaterialTools/Tools/register_widget_presets.py` appends missing widget presets headlessly, or the presets named in `TFX_PRESETS`)
 - The in-editor **Transition Preview Panel** (real-time playback with easing, speed and size controls)
 - The `L_WidgetLayerSample` level (widget-layer verification: the right half of the screen is an opaque UMG panel and `WBP_WidgetLayerSample` plays each `DA_Widget_*` preset or its PostProcess counterpart, so the coverage difference is obvious. Logic is C++ in the sample project module — `Source/TransitionFX_Dev/WidgetLayerSampleWidget.*` and `WidgetLayerSampleActor.*` — and both assets are regenerated headlessly by `Plugins/DevMaterialTools/Tools/build_widget_layer_sample.py`; after adding widget presets, `update_widget_layer_sample_presets.py` refreshes only the WBP's preset lists; see `docs/WIDGET_LAYER_SAMPLE.md`)
@@ -78,7 +78,7 @@ The subsystem ticks as a tickable object without a world: it gets the raw frame 
 
 ### Input Blocking
 
-`BlockInput()` / `UnblockInput()` use the controller's ignore-input counters, not cinematic mode, and record what they have changed (controller, HUD), so that they undo only that. `UpdateInputBlock()` runs every tick and applies the block to a new controller or HUD, and again after a possession, which resets the counters (on a network client twice, see `AcknowledgedPawn`). It does not touch the counters otherwise: a game may call `SetIgnoreMoveInput(false)` to give control back early.
+`BlockInput()` / `UnblockInput()` use the controller's ignore-input counters, not cinematic mode, and record what they have changed (controller, counters, HUD), so that they undo only that. `UpdateInputBlock()` runs every tick and applies the block to a new controller or HUD, and again after a possession, which resets the counters (on a network client twice, see `AcknowledgedPawn`). It does not touch the counters otherwise: a game may call `SetIgnoreMoveInput(false)` to give control back early. A tick that finds a counter at 0 takes that as such a release, and `UnblockInput()` then leaves that counter alone (a release and a new lock within one frame cannot be told apart). In the controller's new-pawn event the game's possession events have already run, so a counter above 0 can be the game's own lock: `HasPossessionResetBlock()` decides whether the block has to be added to it. Possessing the same pawn again fires that event only for the unpossess (`bHasUnpossessed`), so the next tick handles the possession.
 
 ### Level Transition Pattern
 
