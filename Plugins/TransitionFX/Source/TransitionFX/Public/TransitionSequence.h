@@ -11,8 +11,8 @@
 /**
  * A single entry within a UTransitionSequence.
  *
- * Each entry drives one call to the underlying UTransitionManagerSubsystem::StartTransition,
- * followed by an optional DelayAfter before the next entry begins.
+ * Each entry plays one transition through UTransitionManagerSubsystem, followed by an optional
+ * DelayAfter before the next entry begins.
  */
 USTRUCT(BlueprintType)
 struct TRANSITIONFX_API FTransitionSequenceEntry

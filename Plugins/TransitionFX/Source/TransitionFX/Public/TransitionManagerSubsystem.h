@@ -33,6 +33,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSequenceCompleted);
 /** Delegate broadcast each time a sequence advances to a new entry (including the first). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSequenceStepChanged, int32, StepIndex);
 
+class AHUD;
+class APawn;
 class APlayerController;
 class UAudioComponent;
 class UTransitionSequence;
@@ -62,10 +64,10 @@ public:
 	/** Updates active transition progress each frame. */
 	virtual void Tick(float DeltaTime) override;
 
-	/** Returns true when a transition is active and needs ticking. */
+	/** Returns true when a transition is active or input is blocked. */
 	virtual bool IsTickable() const override;
 
-	/** Returns true if the current transition should tick while the game is paused. */
+	/** Always true. Whether a transition plays while the game is paused is decided per preset, in Tick. */
 	virtual bool IsTickableWhenPaused() const override;
 
 	/** Returns the stat ID for profiling. */
@@ -73,10 +75,10 @@ public:
 
 	// USubsystem Interface
 
-	/** Initializes the subsystem, registers console commands, and preloads default assets. */
+	/** Initializes the subsystem, and preloads default assets. */
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
-	/** Cleans up console commands, delegates, and the effect pool. */
+	/** Cleans up delegates, and the effect pool. */
 	virtual void Deinitialize() override;
 
 	/**
@@ -104,8 +106,8 @@ public:
 
 	/**
 	 * Stops the current transition, or removes the effect that a completed transition
-	 * left covering the screen. Stopping the fade-out of a level transition before it
-	 * completes cancels the level transition.
+	 * left covering the screen. A running sequence is stopped as a whole, like StopSequence.
+	 * Stopping the fade-out of a level transition before it completes cancels the level transition.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX")
 	void StopTransition();
@@ -139,7 +141,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX|System")
 	void PreloadTransitionPresets(const TArray<UTransitionPreset*>& Presets);
 
-	/** Asynchronously loads a list of transition presets and warms up their shaders. */
+	/**
+	 * Asynchronously loads a list of transition presets and warms up their shaders. Null references
+	 * are skipped. OnComplete always fires once. The presets are not kept loaded afterwards: keep a
+	 * reference to those you need.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX|System")
 	void AsyncLoadTransitionPresets(const TArray<TSoftObjectPtr<UTransitionPreset>>& SoftPresets, FTransitionPreloadCompleteDelegate OnComplete);
 
@@ -150,14 +156,18 @@ public:
 	 * the level is opened without a transition and an error is logged.
 	 * Stopping (StopTransition / ForceClear) or replacing (StartTransition) the fade-out
 	 * before it completes cancels the level transition: the level is not opened and no
-	 * fade-in plays on the next level load.
+	 * fade-in plays on the next level load. ReverseTransition and InvertTransition do not
+	 * cancel it. A repeated call for the level that is already being opened is ignored.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX", meta = (WorldContext = "WorldContextObject"))
 	void OpenLevelWithTransition(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration = 1.0f);
 
 	/**
 	 * Prepares the subsystem for an auto-reverse transition on the next level load.
-	 * Does NOT start any transition immediately.
+	 * Does NOT start any transition immediately. Call it before opening a level yourself
+	 * (Open Level, ServerTravel) behind a finished fade-out or a holding post-process transition,
+	 * because neither of them stays on screen in the new level. (A holding widget-layer
+	 * transition does.)
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TransitionFX")
 	void PrepareAutoReverseTransition(UTransitionPreset* Preset, float Duration = 1.0f);
@@ -242,9 +252,19 @@ private:
 
 	/**
 	 * Prepares Effect for the transition that StartTransition has just set up: initializes it with
-	 * the preset, applies invert and parameter overrides, and shows full coverage for Reverse.
+	 * the preset, applies invert and parameter overrides, and shows the start progress (full
+	 * coverage for Reverse).
 	 */
 	void SetupEffect(const TScriptInterface<ITransitionEffect>& Effect, UWorld* World, UTransitionPreset* Preset, bool bInvert, const FTransitionParameters& Params);
+
+	/** Returns true while the game is paused and the current preset has bTickWhenPaused off. CurrentPreset must be set. */
+	bool IsFrozenByPause() const;
+
+	/** Limits a hitch-sized delta time, so that a level load or a stall does not skip the transition. */
+	float LimitDeltaTime(float DeltaTime) const;
+
+	/** Maps raw progress through the current preset's easing. CurrentPreset must be set. */
+	float EaseProgress(float RawProgress) const;
 
 	/** Cleans up Effect and returns it to the object pool. */
 	void ReleaseEffect(const TScriptInterface<ITransitionEffect>& Effect);
@@ -256,6 +276,18 @@ private:
 	void PlayQuickFade(float Duration, ETransitionMode Mode);
 
 	/**
+	 * Body of StartTransition, also used by the sequence player for each entry. With
+	 * bIsSequenceStep, the effect of the previous entry is replaced without exposing the scene.
+	 */
+	void BeginTransition(UTransitionPreset* Preset, ETransitionMode Mode, float PlaySpeed, bool bInvert, bool bHoldAtMax, FTransitionParameters OverrideParams, bool bIsSequenceStep);
+
+	/** Body of StopTransition, without stopping a running sequence. */
+	void EndTransition();
+
+	/** Marks the current transition as completed, broadcasts OnTransitionCompleted, and ends it or hands over to the running sequence. */
+	void CompleteTransition();
+
+	/**
 	 * Ends a transition that has just completed. If it finished with the screen covered,
 	 * the effect is kept on screen (see bIsCoveringScreen); otherwise it is stopped.
 	 */
@@ -264,14 +296,26 @@ private:
 	/** Returns true if the current transition ends with the screen covered (Forward without Invert, or Reverse with Invert). */
 	bool EndsCoveringScreen() const;
 
-	/** Releases a kept covering effect when the world it was spawned in is torn down (level travel). */
+	/** Releases what lives in a world that is torn down (level travel): a kept covering effect, and the volume of a playing PostProcess effect. */
 	void OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources);
 
 	/** Cleans up the current effect and returns it to the object pool. */
 	void CleanupAndPoolCurrentEffect();
 
-	/** Returns the cached player controller, refreshing the cache if stale. */
-	APlayerController* GetOrCachePlayerController();
+	/**
+	 * Blocks movement and look input of the first local player for a preset with bAutoBlockInput,
+	 * and hides the player's HUD. The pawn stays visible. No-op if input is already blocked.
+	 */
+	void BlockInput();
+
+	/** Takes back exactly what BlockInput has done. No-op if input is not blocked. */
+	void UnblockInput();
+
+	/**
+	 * Applies the input block to the current player controller and HUD, and again after a possession, which resets it.
+	 * @param bAfterPossess	True when called from the controller's event for a new pawn.
+	 */
+	void UpdateInputBlock(bool bAfterPossess = false);
 
 	/** Internal helper to return an effect to the pool with size checks. */
 	void ReturnEffectToPool(UObject* EffectObj);
@@ -324,6 +368,15 @@ private:
 	 */
 	bool bIsCoveringScreen = false;
 
+	/**
+	 * Changes whenever a transition starts, is inverted or ends. Tick compares it around its
+	 * broadcasts to notice that a handler has replaced or stopped the transition being ticked.
+	 */
+	uint32 TransitionSerial = 0;
+
+	/** GFrameCounter when playback last started, reversed or was inverted (see LimitDeltaTime). */
+	uint64 PlaybackStartFrame = 0;
+
 	/** Current playback speed multiplier. */
 	float CurrentPlaySpeed = 1.0f;
 
@@ -336,9 +389,38 @@ private:
 	/** The eased progress from the previous tick, used for threshold crossing detection. */
 	float PreviousEasedProgress = 0.0f;
 
-	/** Cached player controller to avoid redundant lookups. */
-	UPROPERTY(Transient)
-	TWeakObjectPtr<APlayerController> CachedPlayerController;
+	/** True from BlockInput to UnblockInput, also while there is no player controller to block. */
+	bool bIsInputBlocked = false;
+
+	/**
+	 * True while InputBlockedController's counter for ignored move input includes the input block.
+	 * False once the game has given control back early.
+	 */
+	bool bHasBlockedMoveInput = false;
+
+	/** The same for look input. */
+	bool bHasBlockedLookInput = false;
+
+	/** True if InputBlockedController has unpossessed its pawn and not reported a new one since. */
+	bool bHasUnpossessed = false;
+
+	/** Whether InputBlockedController was in cinematic mode when UpdateInputBlock last ran. */
+	bool bWasInCinematicMode = false;
+
+	/** True if InputBlockedHUD was visible before the input block has hidden it. */
+	bool bHasHiddenHUD = false;
+
+	/** The controller whose input is blocked. Invalid while input is not blocked. */
+	TWeakObjectPtr<APlayerController> InputBlockedController;
+
+	/** The pawn InputBlockedController had when its input was last blocked (see UpdateInputBlock). */
+	TWeakObjectPtr<APawn> InputBlockedPawn;
+
+	/** The same for its AcknowledgedPawn, which only network clients change on its own. */
+	TWeakObjectPtr<APawn> InputBlockedAcknowledgedPawn;
+
+	/** The HUD the input block has dealt with. */
+	TWeakObjectPtr<AHUD> InputBlockedHUD;
 
 	/** Cached default fade preset to avoid runtime loading. */
 	UPROPERTY(Transient)
@@ -356,7 +438,7 @@ private:
 	/** Whether to automatically play a reverse transition when a new level finishes loading. */
 	bool bAutoReverseOnLevelLoad = false;
 
-	/** The name of the level to open after the fade-out completes. */
+	/** The level of the level transition in progress, until the travel has begun or the transition is cancelled. */
 	FName PendingLevelName;
 
 	/** The duration to use for the pending level transition. */
@@ -367,31 +449,39 @@ private:
 	TObjectPtr<UTransitionPreset> PendingPreset;
 
 	/**
-	 * Whether the fade-out of a level transition (OpenLevelWithTransition or
-	 * OpenLevelWithTransitionAndWait) has started and its level has not been opened yet.
-	 * Stopping, replacing or force-clearing that fade-out before it completes cancels the
-	 * level transition (see CancelPendingLevelTransition).
+	 * Whether the fade-out of a level transition has started and has not completed yet.
+	 * Stopping, replacing or force-clearing it cancels the level transition (see
+	 * CancelPendingLevelTransition).
 	 */
 	bool bIsLevelFadeOutPending = false;
 
 	/**
-	 * Starts the fade-out of a level transition: replaces the current transition or sequence
-	 * (which cancels a previous level transition still fading out), prepares the auto-reverse
-	 * fade-in for the next level load, and marks the fade-out as pending. When
-	 * bOpenLevelWhenFadedOut is true, OnLevelTransitionFadeOutFinished opens LevelName once
-	 * the fade-out completes; otherwise the caller (the latent action) opens it.
+	 * Whether PendingLevelName is to be opened by the next frame's Tick. StopTransition and
+	 * StartTransition do not cancel it. ForceClear and another level transition do, and it is
+	 * dropped in favor of another travel (see OpenQueuedLevel and OnWorldCleanup).
 	 */
-	void StartLevelFadeOut(FName LevelName, UTransitionPreset* Preset, float Duration, bool bOpenLevelWhenFadedOut);
+	bool bIsLevelOpenQueued = false;
+
+	/** GFrameCounter when bIsLevelOpenQueued was set (see OpenQueuedLevel). */
+	uint64 LevelOpenQueuedFrame = 0;
+
+	/** IsTravelRequested when bIsLevelOpenQueued was set (see OpenQueuedLevel). */
+	bool bWasTravelRequestedBeforeQueue = false;
+
+	/** Has LevelName opened by the next frame's Tick. */
+	void QueueLevelOpen(FName LevelName);
+
+	/** Returns true if the engine is already on its way to another level. */
+	bool IsTravelRequested() const;
+
+	/** Opens the queued level once the frame it was queued in is over. */
+	void OpenQueuedLevel();
 
 	/**
 	 * Drops the pending level transition: its level is not opened, and no auto-reverse fade-in
 	 * plays on the next level load (this includes one prepared with PrepareAutoReverseTransition).
 	 */
 	void CancelPendingLevelTransition();
-
-	/** Callback fired when the fade-out phase of a level transition completes. Opens the pending level. */
-	UFUNCTION()
-	void OnLevelTransitionFadeOutFinished();
 
 	/** Callback fired after a new level is loaded. Triggers the auto-reverse fade-in if configured. */
 	void OnPostLoadMapWithWorld(UWorld* LoadedWorld);
@@ -400,9 +490,9 @@ private:
 
 	/**
 	 * Lazily created playback engine for transition sequences. Owns all sequence
-	 * state (current sequence, step index, loop iteration, delay timer) and drives
-	 * StartTransition per entry. This subsystem remains the Blueprint-facing API
-	 * and forwards PlaySequence / StopSequence calls to it.
+	 * state (current sequence, step index, loop iteration, delay) and drives
+	 * BeginTransition per entry. This subsystem remains the Blueprint-facing API,
+	 * ticks the player and tells it when an entry's transition has completed.
 	 */
 	UPROPERTY(Transient)
 	TObjectPtr<UTransitionSequencePlayer> SequencePlayer;

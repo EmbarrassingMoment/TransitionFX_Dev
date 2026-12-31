@@ -114,12 +114,12 @@ The material (or its parent material) must have the following **Scalar Parameter
 | Parameter Name | Type | Value Range | Description |
 |---|---|---|---|
 | `Progress` | Scalar | 0.0 to 1.0 | Transition progress. 0.0 is the starting state, 1.0 is the completed state. |
-| `Invert` | Scalar | 0.0 or 1.0 | Mask inversion flag. Switched in the material using an If node (threshold 0.5). |
+| `Invert` | Scalar | 0.0 or 1.0 | Mask inversion flag. The bundled materials apply it with `MF_ApplyInvert` (`abs(Invert - Mask)`). |
 
 ### 5.3 Steps to Create a Material Instance
 
 1. **Create a Parent Material** (or use the existing `M_Transition_Fade` as a parent)
-   - Create a material in `Content/TransitionFX/Materials/`.
+   - Create a material in your project's `Content` folder.
    - Material Domain: `Post Process`.
    - Add `Progress` and `Invert` Scalar Parameters.
 
@@ -142,7 +142,9 @@ The material (or its parent material) must have the following **Scalar Parameter
    /TransitionFX/Materials/Instances/
    ```
 
-   The Preview Tool automatically detects `MaterialInstanceConstant` assets in this folder upon startup.
+   The Preview Tool automatically detects `MaterialInstanceConstant` assets in this folder upon startup. It does not search other folders.
+
+   > **Warning:** This is the plugin's own content folder, and updating the plugin replaces it. Keep the material and the instance your game uses in your project's `Content` folder, and put only a copy here for the preview.
 
 5. **Reopen the Preview Tool** -- The new effect will appear in the dropdown.
 
@@ -208,8 +210,8 @@ To use the materials you checked in the Preview Tool as in-game transitions, cre
 | `DefaultDuration` | Transition playback duration (seconds). Default: 1.0 |
 | `EasingType` | Type of easing (Linear, EaseInSine, EaseOutBounce, etc.) |
 | `Priority` | PostProcess priority. Default: 1000.0 |
-| `bAutoBlockInput` | Whether to block player input during the transition |
-| `bTickWhenPaused` | Whether to advance the transition even when the game is paused |
+| `bAutoBlockInput` | Whether to ignore the player's movement and look input during the transition. Default: true |
+| `bTickWhenPaused` | Whether to advance the transition even when the game is paused. Default: true |
 | `TransitionSound` | Sound to play when the transition occurs (optional) |
 
 ### 6.2 Calling from Blueprint

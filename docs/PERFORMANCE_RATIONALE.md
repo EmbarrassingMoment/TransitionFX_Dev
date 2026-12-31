@@ -1,7 +1,7 @@
 # Performance Optimization Rationale
 
 ## Issue
-The functions `UTransitionBlueprintLibrary::QuickFadeToBlack` and `QuickFadeFromBlack` utilized a synchronous `LoadObject` call within their internal helper function `QuickFadeInternal`. This function is typically called during gameplay.
+The functions `UTransitionBlueprintLibrary::QuickFadeToBlack` and `QuickFadeFromBlack` utilized a synchronous `LoadObject` call within an internal helper function (`QuickFadeInternal`, which no longer exists). It was typically called during gameplay.
 
 `LoadObject` performs a synchronous load from disk if the asset is not in memory, and performs a string hash lookup and map traversal even if it is in memory. Calling this synchronously during gameplay can cause frame hitches (spikes in frame time), especially on the first call when the asset needs to be loaded from disk.
 
@@ -23,7 +23,7 @@ Direct runtime profiling with Unreal Insights is not possible in the current hea
 To further enhance performance and stability, particularly for large-scale projects, the TransitionFX plugin implements a robust object pooling system.
 
 ### Strategy
-Instead of creating and destroying `UTransitionEffect` objects and `UMaterialInstanceDynamic` (MIDs) for every transition, the system recycles them.
+Instead of creating and destroying effect objects (`UPostProcessTransitionEffect`, `UWidgetTransitionEffect`) and `UMaterialInstanceDynamic` (MIDs) for every transition, the system recycles them.
 1.  **Allocation Prevention:** Creating UObjects and Material Instances involves memory allocation and initialization, which can cause micro-stutters (hitching). Pooling reuses existing instances, bypassing this cost.
 2.  **Pool Size Limit:** To prevent unbounded memory growth (memory leaks) during extended play sessions, the pool is capped per effect class (default: 3 instances, configurable via Project Settings > Plugins > TransitionFX).
 3.  **Garbage Collection:** Excess instances beyond the pool limit are properly dereferenced and handled by Unreal Engine's Garbage Collector (GC), ensuring memory usage remains stable even in games with hundreds of scene transitions.

@@ -44,8 +44,8 @@ First, create this asset.
 | `bOverrideTransitionColor` / `Transition Color` | When enabled, applies `Transition Color` to the material's `FadeColor` (e.g., fade to white) without call-site overrides | Off (black) |
 | `Easing Type` | The easing function applied to the progress | `Linear` (sufficient for a simple fade) |
 | `Progress Curve` | FloatCurve for custom easing (only visible when `Custom` is selected) | Arbitrary |
-| `bAutoBlockInput` | Automatically blocks player input during the transition | `True` recommended |
-| `bTickWhenPaused` | Allows the transition to update even when paused | `True` if used on a pause screen |
+| `bAutoBlockInput` | Ignores the player's movement and look input, and hides the HUD, during the transition | `True` recommended (default) |
+| `bTickWhenPaused` | Allows the transition to update even when paused | `True` (default). `False` to have the transition wait while the game is paused |
 | `Priority` | PostProcess rendering priority (ignored by widget-layer effects) | `1000` (default) |
 | `Widget ZOrder` | Z-order of the full-screen overlay (widget-layer effects only) | `10000` (default) — raise it if your UI uses a higher Z-order |
 
@@ -70,7 +70,7 @@ DA_FadeToBlack
 ├─ Default Duration    : 1.0
 ├─ Easing Type         : EaseInOutSine
 ├─ bAutoBlockInput     : True
-└─ bTickWhenPaused     : False
+└─ bTickWhenPaused     : True
 ```
 
 > **Tip**
@@ -150,8 +150,10 @@ If you manage presets via soft references, or if you want to prepare shaders in 
 Loading Screen BeginPlay
 └─ Async Load Transition Presets
     ├─ Soft Presets: [DA_FadeToBlack (Soft), DA_Iris (Soft), ...]
-    └─ On Complete → Transition to the main game (Open Level, etc.)
+    └─ On Complete → Store the presets in a GameInstance variable → Transition to the main game (Open Level, etc.)
 ```
+
+The loaded presets are not kept in memory by TransitionFX. Without a hard reference of your own (such as that GameInstance variable), they can be unloaded again when the level changes.
 
 `FTransitionPreloadCompleteDelegate` is a dynamic delegate, so bind it to a `UFUNCTION` with `BindDynamic` (`CreateLambda` is not available for dynamic delegates).
 
@@ -170,7 +172,7 @@ TransitionSystem->AsyncLoadTransitionPresets(SoftPresets, OnComplete);
 
 | Action | Timing |
 | :--- | :--- |
-| Registration of `TransitionFX.ForceClear` console command | Subsystem initialization |
+| Registration of `TransitionFX.ForceClear` console command | When the plugin's module is loaded |
 | Loading of the default fade preset `DA_FadeToBlack` (and its referenced material) | Subsystem initialization |
 | Preparation for automatic fade-in after a level transition | Automatically bound to `PostLoadMapWithWorld` |
 
@@ -257,7 +259,7 @@ Open Level With Transition And Wait
 ```
 
 > **Warning**
-> The `Completed` pin fires **immediately after the fade-out completes and `OpenLevel` is called**.
+> The `Completed` pin fires **as soon as the fade-out has completed, just before the level is opened**.
 > It does not wait for the loading of the new level to finish. The fade-in on the new level side is automatically started via `PostLoadMapWithWorld`.
 
 ### When You Want to Fade Quickly Without a Preset
@@ -282,7 +284,7 @@ By passing an `FTransitionParameters` struct to the `Override Params` pin, you c
 
 ```
 [Make TransitionParameters]
-├─ Scalar Params : { "Intensity" → 2.0 }
+├─ Scalar Params : { "Angle" → 90.0 }          ← e.g. Linear Wipe
 └─ Vector Params : { "FadeColor" → LinearColor(Red) }
     │
     ▼
@@ -333,14 +335,14 @@ Play Transition And Wait
 
 The `bInvert` pin on `Play Transition And Wait` inverts the transition mask:
 - **`bInvert = false` (default):** The transition progresses normally (e.g., the screen is gradually covered).
-- **`bInvert = true`:** The mask is flipped — areas that would be covered first are now covered last, and vice versa.
+- **`bInvert = true`:** The mask is flipped — covered areas become visible and vice versa. A `Forward` transition therefore starts covered and **reveals** the scene.
 
-This is useful when you want to achieve a "reverse look" without changing the `Mode`. For example, an Iris effect with `bInvert = true` will expand from the edges inward instead of closing from the edges to the center.
+For example, a `Forward` Iris covers the screen with a circle that grows from the center. With `bInvert = true` the screen starts covered, and a circular hole opens from the center. `Reverse` with `bInvert = true` closes that hole from the edges to the center, like a classic iris-out. The table in [Transition Modes](../README.md#transition-modes-forward--reverse--invert) lists all four combinations.
 
 > **Tip**
 > `bInvert` and `Mode: Reverse` are different concepts:
 > - `Mode` controls the **direction of progress**(0→1 vs 1→0).
-> - `bInvert` controls the **spatial pattern** of the mask itself.
+> - `bInvert` controls **which part of the screen** the mask covers.
 
 ### Editor Preview Tool
 
@@ -379,6 +381,9 @@ This is a workflow for when you want to perform **heavy processing that you do n
 Normally, a transition completes automatically when progress reaches 1.0, but by setting `bHoldAtMax = true`, you can **pause (hold) it at 1.0 progress (when the screen is completely covered)**. Input remains blocked during the hold.
 
 Once preparations are complete, calling `Release Hold` transitions the Forward transition to the completed state; the screen stays covered. After that, fade-in is performed by manually calling `Play Transition And Wait` (Mode: Reverse). Alternatively, call `Reverse Transition` directly while holding — it fades the held effect back in without `Release Hold`.
+
+> **Note**
+> With the post-process presets (`DA_*`), a hold does not carry over to another level. (A held `DA_Widget_*` transition stays on screen in the new level until you call `Reverse Transition` or `Stop Transition`.) To cover a level change with `Open Level`, use [`Open Level With Transition And Wait`](#when-making-level-transitions-seamless) instead.
 
 ### Implementation Workflow
 
@@ -476,7 +481,7 @@ TransitionFX.ForceClear
 This will reset all of the following:
 
 - Destruction of the current transition effect
-- Unblocking of input (CinematicMode)
+- Unblocking of the input that the transition had blocked
 - Stopping of currently playing sounds
 - Resetting of all transition flags (`bIsTransitionActive`, `bIsHolding`, etc.)
 
@@ -521,9 +526,11 @@ Force Clear
 | | `Stop Transition` | `Force Clear` |
 | :--- | :--- | :--- |
 | Effect Post-processing | Cleans up normally | Destroys immediately |
-| Unblocking Input | Follows `bAutoBlockInput` setting | Unblocks forcefully |
+| Unblocking Input | Unblocks what the transition blocked | Unblocks what the transition blocked |
 | Stopping Sound | Stops | Stops |
 | Firing `OnTransitionCompleted` | No | No |
+| Level transition whose fade-out has completed | Continues | Cancelled |
+| Fade-in prepared for the next level load | Kept once the fade-out has completed | Cancelled |
 | Primary Use | Normal stop processing | Emergency reset / Debugging |
 
 ---

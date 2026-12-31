@@ -6,7 +6,7 @@
 
 [![Available on Fab](https://img.shields.io/badge/Fab-Available-0096FF?style=flat&logo=epicgames&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.5%2B-black?style=flat&logo=unrealengine&logoColor=white)](https://www.unrealengine.com/)
-[![Version](https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.8.2-brightgreen?style=flat)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Win64%20%7C%20Linux-blue?style=flat)](Plugins/TransitionFX/TransitionFX.uplugin)
 [![Blueprint](https://img.shields.io/badge/Blueprint-Ready-9B59B6?style=flat&logo=unrealengine&logoColor=white)](https://www.fab.com/listings/82f9a51f-52e6-4a01-a637-43a4dac76c0a)
@@ -119,8 +119,8 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 *   **bOverrideTransitionColor / TransitionColor:** (任意) 有効にすると、呼び出しごとにパラメータオーバーライドを渡さなくても、このプリセット固有のトランジションカラー（白へのフェードなど）を設定できます。色はマテリアルの `FadeColor` パラメータに適用され、呼び出し側の `Override Params` で色を指定した場合はそちらが優先されます。
 *   **Default Duration:** 秒単位で時間を設定します（例：`1.0`）。
 *   **Easing Type / Progress Curve:** イージング関数を選択します（デフォルト：`Linear`）。`Progress Curve` スロットは `Easing Type` が `Custom Curve` のときだけ表示され、独自のフロートカーブを指定できます。[イージングとタイミング](#イージングとタイミング)を参照。
-*   **bAutoBlockInput:** トランジション中のプレイヤー入力を自動的に無効にするには `True` に設定します。
-*   **bTickWhenPaused:** ゲームが一時停止中でもトランジションを再生するには `True` に設定します。
+*   **bAutoBlockInput:** `True` にすると、トランジション中はプレイヤーの移動入力と視点入力を無視します（デフォルト：`True`）。HUD も非表示になります。UI ウィジェットのクリックはブロックされません。
+*   **bTickWhenPaused:** `True` にすると、ゲームが一時停止中でもトランジションを再生します（デフォルト：`True`）。
 *   **Priority:** PostProcess ボリュームの優先度です（デフォルト：`1000`）。`PostProcessTransitionEffect` でのみ使用され、ウィジェットレイヤー版プリセットでは代わりに `WidgetZOrder` を使用します。
 *   **Widget ZOrder:** フルスクリーンオーバーレイの重ね順です（デフォルト：`10000`）。`WidgetTransitionEffect` でのみ使用されます。
 *   **Audio:** (任意) 再生するサウンドアセットを割り当てます。ボリュームとピッチの制御が含まれます。
@@ -146,7 +146,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
     `Play Random Transition And Wait` ノードを使用すると、プリセットの配列からランダムにトランジションを再生できます。
 
 ### 3. トランジション付きでレベルを切り替える
-`Open Level With Transition` ノードを使うと、フェードアウト → レベルのオープン → 新しいレベルでのフェードインまでを自動で行います。Latent 版の `Open Level With Transition And Wait` ノードも同じ処理を行い、フェードアウトが完了して `OpenLevel` が呼ばれた直後に `Completed` が発火します。新しいレベルのロード完了は待ちません。
+`Open Level With Transition` ノードを使うと、フェードアウト → レベルのオープン → 新しいレベルでのフェードインまでを自動で行います。Latent 版の `Open Level With Transition And Wait` ノードも同じ処理を行い、フェードアウトが完了した時点（レベルが開く直前）で `Completed` が発火します。新しいレベルのロード完了は待ちません。
 
 ![Open Level With Transition And Wait ノード](docs/images/quickstart_open_level_bp.png)
 
@@ -182,14 +182,23 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 
 `Invert` フラグは画面のどの領域を覆うかを反転させます。これは再生方向を逆にする `Reverse` モードとは **別の設定** です。
 
-> 以下のプレビューはすべて **Iris** エフェクトで `Mode: Forward` に固定し、Invert フラグの違いのみを確認できるようにしています。
+> 以下の 2 つのプレビューは **Box** エフェクトで `Mode: Forward` に固定し、Invert フラグの違いのみを確認できるようにしています。
 
 | Invert | 動作 | Preview |
 | :--- | :--- | :--- |
-| **Off**（デフォルト） | エフェクトの形状が画面を**覆う**方向に動作（内側へ閉じる）。通常のフェードアウト。 | ![Forward Invert Off](docs/images/forward_invert_off.webp) |
-| **On** | エフェクトの形状が画面を**開く**方向に動作（外側へ広がる）。マスクが反転。 | ![Forward Invert On](docs/images/forward_invert_on.webp) |
+| **Off**（デフォルト） | シーンが見えている状態から始まります。形が中央から広がり、画面を**覆います**。通常のフェードアウト。 | ![Forward Invert Off](docs/images/forward_invert_off.webp) |
+| **On** | 画面が覆われた状態から始まります。同じ形の穴が中央から広がり、シーンが**見えるようになります**。 | ![Forward Invert On](docs/images/forward_invert_on.webp) |
 
-> **Tip:** `Reverse` モードを使わずにフェードインを実現したい場合は `Mode: Forward` + `Invert: True` の組み合わせが使えます。
+`Mode` と `Invert` の組み合わせで、画面の覆い方が 2 通り、開き方が 2 通りになります：
+
+| Mode | Invert | 開始 → 終了 | 見た目（中央から広がる形の場合） |
+| :--- | :--- | :--- | :--- |
+| Forward | Off | 見える → 覆う | 形が中央から広がり、画面を覆います。 |
+| Reverse | Off | 覆う → 見える | 上の逆再生です。形が中央へ縮んでいきます。 |
+| Forward | On | 覆う → 見える | その形の穴が中央から開きます。 |
+| Reverse | On | 見える → 覆う | 穴が端から中央へ閉じます（昔ながらのアイリスアウト）。 |
+
+> **Tip:** `Reverse` モードを使わずにフェードインを実現したい場合は `Mode: Forward` + `Invert: True` の組み合わせが使えます。`Open Level With Transition` のフェードインもこの組み合わせです。
 
 ## トランジションシーケンス
 
@@ -236,7 +245,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Play Random Transition And Wait** | プリセットの配列からランダムに選んで再生します。 |
 | **Play Sequence And Wait** | `TransitionSequence` をループも含めて最後まで再生してから続行します。 |
 | **Open Level With Transition** | フェードアウト、レベルのオープン、新しいレベルでのフェードインを自動で行います。 |
-| **Open Level With Transition And Wait** | 上の Latent 版です。フェードアウトが完了して `OpenLevel` が呼ばれた直後に `Completed` が発火します。 |
+| **Open Level With Transition And Wait** | 上の Latent 版です。フェードアウトが完了した時点（レベルが開く直前）で `Completed` が発火します。 |
 | **Quick Fade To Black / Quick Fade From Black** | 同梱の `DA_FadeToBlack` プリセットで黒フェードを行います。完了は待たず、プリセットの準備も不要です。 |
 | **Is Any Transition Playing** | トランジションが再生中なら true を返します。 |
 | **Apply Easing** | アルファ値に `ETransitionEasing` のカーブを適用する Pure な数学ノードです。 |
@@ -247,7 +256,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | :--- | :--- |
 | **StartTransition(Preset, Mode, PlaySpeed, bInvert, bHoldAtMax, OverrideParams)** | 完了を待たずにトランジションを開始します。`bHoldAtMax` を指定すると画面を覆った状態で保持でき、ロード中などに使えます。 |
 | **ReleaseHold()** | 最大進行度で保持中のトランジションを完了させます。ホールドしていたフェードアウトは完了後も画面を覆い続けます。 |
-| **StopTransition()** | 現在のトランジションを即座に停止します。完了したフェードアウトが画面を覆ったまま残っている場合は、そのエフェクトを取り除きます。 |
+| **StopTransition()** | 現在のトランジションを即座に停止します。完了したフェードアウトが画面を覆ったまま残っている場合は、そのエフェクトを取り除きます。再生中のシーケンスも停止します。 |
 | **ReverseTransition(bool bAutoStop)** | 再生方向を反転します（例：フェードアウトからフェードインへ）。ホールド中や、完了したフェードアウトからも使えます。 |
 | **InvertTransition(bool bAutoComplete)** | マスクを反転してトランジションを順方向に再生し直します。`bAutoComplete = false` の場合は最大進行度で保持します。 |
 | **SetPlaySpeed(float PlaySpeed)** | 再生速度の乗数を動的に変更します。 |
@@ -265,31 +274,31 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | Effect Name | Description | Preview |
 | :--- | :--- | :--- |
 | **Fade** | 標準的な不透明度のフェード。シンプルで軽量です。 | ![Fade](docs/images/effect_fade.webp) |
-| **Iris** | 中央に向かって閉じるクラシックな円形ワイプ。アスペクト比補正済み。 | ![Iris](docs/images/effect_iris.webp) |
+| **Iris** | 円が中央から広がって画面を覆うクラシックな円形ワイプ。アスペクト比補正済み。 | ![Iris](docs/images/effect_iris.webp) |
 | **Flower Iris** | 丸い花びらを持つ花形のアイリスワイプ。花びらの数や形状（鋭さ）を調整可能。 | ![Flower Iris](docs/images/effect_flower_iris.webp) |
 | **Heart Iris** | ハート形のアイリスが中央へ閉じ、途中で一度ドクンと脈打つトランジション。脈打つ強さを調整可能（0 で普通のアイリス）。 | ![Heart Iris](docs/images/effect_heart_iris.webp) |
-| **Diamond** | 中央に向かって閉じるダイヤモンド型のワイプ。レトロなスタイル。 | ![Diamond](docs/images/effect_diamond.webp) |
-| **Diamond Band Wipe** | 画面中央からひし形の帯（バンド）が拡大しながら割れ、元のシーンをスタイリッシュに表示するユニークなトランジション。 | ![Diamond Band](docs/images/effect_diamond_wipe.webp) |
+| **Diamond** | ひし形が中央から広がって画面を覆うワイプ。レトロなスタイル。 | ![Diamond](docs/images/effect_diamond.webp) |
+| **Diamond Band Wipe** | 中央からひし形が広がると同時に四隅からも閉じていき、間に残ったひし形の帯が細くなって画面を覆うトランジション。 | ![Diamond Band](docs/images/effect_diamond_wipe.webp) |
 | **Box** | 中央から拡大するシンプルな正方形。基本的な幾何学的トランジション。 | ![Box](docs/images/effect_box.webp) |
 | **Linear Wipe** | 方向性のあるワイプ（角度調整可能）。画面の端から端まで正確に覆います。 | ![Linear Wipe](docs/images/effect_linear_wipe.webp) |
 | **Sliding Doors** | エレベーターやエアロックのドアのように、2枚のパネルが左右からスライドして中央で合流するワイプ。 | ![Sliding Doors](docs/images/effect_slidingdoor.webp) |
 | **Corner Wipe** | 指定した画面の角（四隅）を基準点とし、対角線に向かって領域が斜めに拡大していくワイプ。開始する角はパラメータ(0〜3)で自由に選択可能。 | ![Corner Wipe](docs/images/effect_cornerwipe.webp) |
-| **Split** | 画面中央から真っ二つに割れて開くスタイリッシュなワイプ。分割する角度（水平、垂直、斜めなど）を自由に調整可能です。 | ![Split](docs/images/effect_split.webp) |
+| **Split** | 画面中央を通る線から帯が両側へ広がって画面を覆うワイプ。線の角度（水平、垂直、斜めなど）を自由に調整可能です。 | ![Split](docs/images/effect_split.webp) |
 | **Wavy Curtain** | Linear Wipeに似ていますが、カーテンのような波打つ境界線を持つ方向性ワイプです。 | ![Wavy Curtain](docs/images/effect_wavy_curtain.webp) |
 | **Radial Wipe** | 時計のような放射状ワイプ。滑らかなエッジと開始角度の調整をサポート。 | ![Radial Wipe](docs/images/effect_radial_wipe.webp) |
 | **Fan** | 中央から扇状のブレードが放射状に広がり、回転しながら画面を覆っていく風車（扇）のようなワイプ。 | ![Fan](docs/images/effect_fan.webp) |
 | **Ripple Rings** | 同心円のリングが中央から順に現れ、太くなりながらつながって画面を覆うトランジション。リングの数、リング間の遅延、エッジの柔らかさを調整可能。 | ![Ripple Rings](docs/images/effect_ripple_rings.webp) |
 | **Orbit Rings** | 同心円のリングが1本ずつ時計のようなスイープで埋まっていくトランジション。隣り合うリングは逆方向に回り、開始角度もリングごとに異なります。リングの数、リング間の遅延、リング同士の隙間を調整可能。 | ![Orbit Rings](docs/images/effect_orbit_rings.webp) |
-| **Tiles** | 画面がグリッド状に分割され、ブロックが中央から波のように拡大します。 | ![Tiles](docs/images/effect_tiles.webp) |
+| **Tiles** | 画面がグリッド状に分割され、四角いブロックが右上から左下へ斜めの波のように広がります。 | ![Tiles](docs/images/effect_tiles.webp) |
 | **Spiral Tiles** | 左上と右下の角から2本のアームが渦巻き（矩形スパイラル）の順にタイルを1枚ずつ出しながら中央へ進み、画面の真ん中で閉じるトランジション。列数・行数、アームの本数（1 または 2）、同時に成長するタイルの数を調整可能。 | ![Spiral Tiles](docs/images/effect_spiral_tiles.webp) |
 | **Box Roll** | 画面右から箱が転がり込み、下の段から順に積み上がって画面を覆うトランジション。段数、転がる速度、列・段ごとの遅延を調整可能。 | ![Box Roll](docs/images/effect_boxroll.webp) |
 | **Equalizer** | LED イコライザーのバーがそれぞれのリズムで跳ねながら全体のレベルが上がり、最後にすき間が閉じて画面を覆うトランジション。バー数・セグメント数、テンポ、跳ねる大きさ、すき間を調整可能。 | ![Equalizer](docs/images/effect_equalizer.webp) |
 | **Polka Dots** | 拡大する円（ハーフトーンパターン）の波が画面を覆います。ポップでモダンな外観。 | ![Polka Dots](docs/images/effect_polka_dots.webp) |
 | **Blinds** | スタイリッシュなストライプ/ベネチアンブラインド効果。ストライプが拡大・結合して画面を覆います。 | ![Blinds](docs/images/effect_blinds.webp) |
-| **Slice** | 画面が短冊（ストリップ）状に分割され、交互に反対方向へスライドしながら画面外へ抜けていくトランジション。分割数、方向、エッジの柔らかさ、タイミングのずれを調整可能。 | ![Slice](docs/images/effect_slice.webp) |
+| **Slice** | 短冊（ストリップ）が上と下から交互に、少しずつタイミングをずらしてスライドしてきて画面を覆うトランジション。分割数、エッジの柔らかさ、タイミングのずれを調整可能。 | ![Slice](docs/images/effect_slice.webp) |
 | **Stripe Cascade** | 画面がストライプ状に分割され、1本ずつ遅延を伴って順番にワイプが流れていくトランジション。分割数、方向（4方向）、ストライプ間の遅延、エッジの柔らかさを調整可能。 | ![Stripe Cascade](docs/images/effect_stripe_cascade.webp) |
 | **Chevron** | 「>」形の矢印の帯が連なって画面を横切り、各帯が後ろ側から塗られていくトランジション。帯の幅、矢印の傾き、ずれ、方向（Angle）を調整可能。 | ![Chevron](docs/images/effect_chevron.webp) |
-| **Spiral** | 中央に渦巻く催眠的なスパイラル効果。回転スピンと開始角度を調整可能。 | ![Spiral](docs/images/effect_spiral.webp) |
+| **Spiral** | 回転するスパイラルが中央から広がって画面を覆います。回転スピンと開始角度を調整可能。 | ![Spiral](docs/images/effect_spiral.webp) |
 | **Random Tiles** | プロシージャルノイズを使用して、グリッドタイルがランダムな順序で現れる確率的なトランジション。 | ![Random Tiles](docs/images/effect_random_tiles.webp) |
 | **Dissolve** | プロシージャルノイズを使用し、画面が霧や砂のように溶けていく王道のトランジション。最小限のマージン設定によりリニアなアニメーションを実現。 | ![Dissolve](docs/images/effect_dissolve.webp) |
 | **Wind** | ストリークノイズを伴う方向性ワイプで、風が画像を吹き飛ばすような表現。 | ![Wind](docs/images/effect_wind.webp) |
@@ -297,7 +306,7 @@ TransitionFXでは一部のブループリントに **Latent Action** を採用�
 | **Texture Mask** | グレースケールテクスチャを使用してトランジションの順序を決定します（黒=開始、白=終了）。パラメータオーバーライドによるカスタムマスクテクスチャをサポート。 | ![Texture Mask](docs/images/effect_texture_mask.webp) |
 | **TV Switch Off** | ブラウン管テレビの電源を切った時のように、画面が上下に潰れて横線になり、最後に中央の点に向かって消滅するレトロなエフェクトです。 | ![TV Switch Off](docs/images/effect_tv_switch_off.webp) |
 | **Hexagon** | SFテイストのハニカム（六角形）ワイプです。画面中央から波紋のように、各セルが滑らかに縮小して消滅します。 | ![Hexagon](docs/images/effect_hexagon.webp) |
-| **Triangle** | 鋭利な三角形（ポリゴン）が画面中央から波紋のように縮小して消えていくスタイリッシュなワイプ。 | ![Triangle](docs/images/effect_triangle.webp) |
+| **Triangle** | 鋭利な三角形（ポリゴン）が画面中央から波紋のように大きくなり、つながって画面を覆うスタイリッシュなワイプ。 | ![Triangle](docs/images/effect_triangle.webp) |
 | **Checkerboard** | 画面をチェッカーボード（市松模様）パターンで分割し、各タイルが拡大して画面を覆います。クラシックなレトロ風。 | ![Checkerboard](docs/images/effect_checkerboard.webp) |
 | **Pixelate** | 画面の解像度を徐々に下げていくピクセル化エフェクト。フェードアウトまでモザイクが進行します。 | — |
 | **Swirl** | 画面がねじれながら渦へ吸い込まれ、中央に暗い穴が広がるトランジション。ねじれ、ズーム（Dive）、穴の大きさ、フェードの開始を調整可能。シーンを歪める効果のため PostProcess 専用。 | ![Swirl](docs/images/effect_swirl.webp) |
@@ -400,6 +409,8 @@ TransitionSubsystem->PreloadTransitionPresets(MyPresets);
 2. システムはバックグラウンドでそれらをロードし、シェーダーをウォームアップします。
 3. 準備が整うと `OnComplete` イベントが発火します。
 
+ロードしたプリセットを TransitionFX がメモリに保持し続けることはありません。再生する予定のものは、`OnComplete` イベントで GameInstance の変数に入れるなどしてハード参照を持ってください。参照がないと、遅くともレベルが切り替わるときにガベージコレクションで再びアンロードされます。
+
 **ブループリントでの使用:**
 ソフトオブジェクト参照の配列を渡します。ロジック（例：レベルを開く）を「On Complete」デリゲートピンに接続します。
 
@@ -437,8 +448,8 @@ MaxPoolSizePerEffectClass=3
 
 *   **同時再生は 1 つのみ:** トランジションは一度に 1 つだけ再生できます。新しいトランジションを開始すると、現在アクティブなトランジションが置き換えられます。
 *   **PostProcess ベースの描画（既定の経路）:** `PostProcessTransitionEffect` はトランジションを PostProcess エフェクトとして描画します。これにより：
-    *   エフェクトはビューポート全体の上に描画されます（ビューポートに描画されるデバッグ UI を含む）。
-    *   ビューポートの上に描画される UMG/Slate ウィジェットはトランジションで**覆われません**。
+    *   エフェクトは描画されたシーンを覆います。キャンバスの HUD（`AHUD`）、`stat` 表示、画面上のデバッグメッセージはその後に描画されるため、見えたままになります。`bAutoBlockInput` が有効なら HUD はトランジション中に非表示になります。
+    *   UMG/Slate ウィジェットはトランジションで**覆われません**。
     *   UI ごと覆う必要がある場合は `DA_Widget_*` プリセット（`WidgetTransitionEffect`）を使うか、`OnTransitionStarted` デリゲートでウィジェットの Visibility を手動で設定してください。[ウィジェットレイヤー版](#ウィジェットレイヤー版)を参照。
 *   **マルチプレイヤー:** TransitionFX は**各クライアントでローカルに動作**します。サブシステムは GameInstance ごとに実行されるため、本質的にクライアントサイドの処理です。レプリケーションやサーバーサイドのトランジション制御は組み込まれていません。
 *   **パッケージング:** プラグインウィンドウで有効になっていれば、Win64 と Linux のパッケージビルドに自動的に含まれます。プラグイン参照を手動で管理している場合は、`.uproject` ファイルの `Plugins` セクションに `TransitionFX` が含まれていることを確認してください。
@@ -448,7 +459,6 @@ MaxPoolSizePerEffectClass=3
 予定している機能と優先度、提供済みの項目は [ロードマップ](docs/ROADMAP_JP.md) にまとめています。現在の優先度 High の項目は次のとおりです。
 
 *   **残りのエフェクトのウィジェットレイヤー版**（Pixelate、Swirl、Slice を除く）
-*   **エディタでのプリセットバリデーション**
 *   **マテリアルパラメータリファレンス**
 
 コミュニティのフィードバックに応じて優先度は変更される場合があります。機能要望は [GitHub Issues](https://github.com/EmbarrassingMoment/TransitionFX_Dev/issues/new/choose) で受け付けています。

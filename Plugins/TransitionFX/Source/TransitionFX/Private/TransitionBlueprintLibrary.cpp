@@ -10,7 +10,6 @@
 #include "TransitionSequence.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "Kismet/GameplayStatics.h"
 #include "TransitionPreset.h"
 #include "TransitionFX.h"
 
@@ -77,28 +76,19 @@ protected:
 };
 
 /**
- * Latent action that starts a fade-out transition, waits for it to finish,
- * then opens the specified level. Prepares auto-reverse for the new level.
+ * Latent action that waits for the fade-out of the level transition to LevelName. It completes once
+ * the fade-out has finished (the subsystem then opens the level in the same frame, see
+ * UTransitionManagerSubsystem::OpenQueuedLevel), and also when the level transition was cancelled or
+ * replaced. The subsystem opens the level itself, so the level also opens if the object that called
+ * the node is destroyed, or the game is paused, before this action completes.
  */
 class FOpenLevelTransitionLatentAction : public FTransitionLatentActionBase
 {
 public:
-	/**
-	 * Starts the fade-out unless bInOpenWithoutTransition is set (no playable preset was available),
-	 * in which case the level is opened on the first update without a transition.
-	 */
-	FOpenLevelTransitionLatentAction(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager, FName InLevelName, UTransitionPreset* Preset, float Duration, const UObject* InWorldContextObject, bool bInOpenWithoutTransition)
+	FOpenLevelTransitionLatentAction(const FLatentActionInfo& InLatentInfo, UTransitionManagerSubsystem* InManager, FName InLevelName)
 		: FTransitionLatentActionBase(InLatentInfo, InManager)
 		, LevelName(InLevelName)
-		, WorldContextObject(InWorldContextObject)
-		, bOpenWithoutTransition(bInOpenWithoutTransition)
 	{
-		if (Manager.IsValid() && !bOpenWithoutTransition)
-		{
-			// Prepare Auto Reverse for the NEXT level and start the Fade Out (Forward, Invert=False).
-			// This action opens the level itself, so the subsystem does not bind its own OpenLevel.
-			Manager->StartLevelFadeOut(LevelName, Preset, Duration, /*bOpenLevelWhenFadedOut=*/false);
-		}
 	}
 
 #if WITH_EDITOR
@@ -111,60 +101,11 @@ public:
 protected:
 	virtual bool Poll() override
 	{
-		if (bOpenWithoutTransition)
-		{
-			// Open the level here, as the transition path does, so Completed fires before travel
-			// tears down this world.
-			OpenLevel();
-			return true;
-		}
-
-		if (!Manager.IsValid())
-		{
-			return true;
-		}
-
-		// The fade-out was stopped, replaced by another transition or force-cleared, which
-		// cancelled the level transition (including the auto-reverse fade-in), or another
-		// level transition has taken over.
-		if (!Manager->bIsLevelFadeOutPending || Manager->PendingLevelName != LevelName)
-		{
-			UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Transition stopped or replaced before it completed. Aborting level load."));
-			return true;
-		}
-
-		// If transition finished (reached 1.0), we trigger OpenLevel
-		if (Manager->IsCurrentTransitionFinished())
-		{
-			// The level is being opened: keep the auto-reverse fade-in prepared for it.
-			Manager->bIsLevelFadeOutPending = false;
-			OpenLevel();
-			return true;
-		}
-
-		// Safety: If transition was stopped manually, we should abort to avoid hanging
-		if (!Manager->IsTransitionPlaying())
-		{
-			UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Transition stopped manually. Aborting level load."));
-			Manager->CancelPendingLevelTransition();
-			return true;
-		}
-
-		return false;
+		return !Manager.IsValid() || !Manager->bIsLevelFadeOutPending || Manager->PendingLevelName != LevelName;
 	}
 
 private:
-	void OpenLevel() const
-	{
-		if (const UObject* WorldContext = WorldContextObject.Get())
-		{
-			UGameplayStatics::OpenLevel(WorldContext, LevelName);
-		}
-	}
-
 	FName LevelName;
-	TWeakObjectPtr<const UObject> WorldContextObject;
-	bool bOpenWithoutTransition = false;
 };
 
 /**
@@ -355,7 +296,7 @@ void UTransitionBlueprintLibrary::OpenLevelWithTransition(const UObject* WorldCo
 	}
 }
 
-/** Starts a fade-out, opens the level when done, and completes the latent action. Falls back to default preset if null. */
+/** Starts the level transition like OpenLevelWithTransition, and completes the latent action when the fade-out is over. */
 void UTransitionBlueprintLibrary::OpenLevelWithTransitionAndWait(const UObject* WorldContextObject, FName LevelName, UTransitionPreset* Preset, float Duration, struct FLatentActionInfo LatentInfo)
 {
 	const FLatentNodeContext Context = BeginLatentNode<FOpenLevelTransitionLatentAction>(WorldContextObject, LatentInfo);
@@ -364,32 +305,16 @@ void UTransitionBlueprintLibrary::OpenLevelWithTransitionAndWait(const UObject* 
 		return;
 	}
 
-	UTransitionManagerSubsystem* Manager = Context.Manager;
-	if (!Manager)
+	if (Context.Manager)
+	{
+		Context.Manager->OpenLevelWithTransition(WorldContextObject, LevelName, Preset, Duration);
+	}
+	else
 	{
 		WarnNoManager(TEXT("OpenLevelWithTransitionAndWait"));
-		Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, nullptr, LevelName, nullptr, Duration, WorldContextObject, /*bInOpenWithoutTransition=*/false));
-		return;
 	}
 
-	if (!Preset)
-	{
-		UE_LOG(LogTransitionFX, Warning, TEXT("OpenLevelWithTransitionAndWait: Null Preset provided. Falling back to default fade."));
-		Preset = Manager->GetDefaultFadePreset();
-	}
-
-	// Without a playable preset the fade-out could never start, so open the level without a
-	// transition. The latent action opens it on its first update and fires Completed in that
-	// same update; calling OpenLevel here instead would travel at the start of the next frame,
-	// before the action is ever polled, and Completed would never fire.
-	if (!Preset || !Preset->IsPlayable())
-	{
-		UE_LOG(LogTransitionFX, Error, TEXT("OpenLevelWithTransitionAndWait: No playable preset (the default fade preset could not be loaded, or the preset has no TransitionMaterial or EffectClass). Opening '%s' without a transition."), *LevelName.ToString());
-		Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, nullptr, LevelName, nullptr, Duration, WorldContextObject, /*bInOpenWithoutTransition=*/true));
-		return;
-	}
-
-	Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, Manager, LevelName, Preset, Duration, WorldContextObject, /*bInOpenWithoutTransition=*/false));
+	Context.LatentActions->AddNewAction(LatentInfo.CallbackTarget, LatentInfo.UUID, new FOpenLevelTransitionLatentAction(LatentInfo, Context.Manager, LevelName));
 }
 
 /**

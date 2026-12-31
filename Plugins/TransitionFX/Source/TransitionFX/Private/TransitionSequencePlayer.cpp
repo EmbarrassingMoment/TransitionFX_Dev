@@ -5,8 +5,6 @@
 #include "TransitionSequence.h"
 #include "TransitionFXConfig.h"
 #include "TransitionFX.h"
-#include "Engine/World.h"
-#include "TimerManager.h"
 
 /** Returns the owning subsystem (this player's Outer). */
 UTransitionManagerSubsystem* UTransitionSequencePlayer::GetManager() const
@@ -17,9 +15,9 @@ UTransitionManagerSubsystem* UTransitionSequencePlayer::GetManager() const
 /** Starts playback from the first entry of an already-validated sequence. */
 void UTransitionSequencePlayer::Play(UTransitionSequence* Sequence)
 {
+	Reset();
+
 	CurrentSequence = Sequence;
-	CurrentSequenceStep = INDEX_NONE;
-	CurrentLoopIteration = 0;
 	bIsSequencePlaying = true;
 
 	StartSequenceStep(0);
@@ -41,7 +39,7 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 
 	const int32 NumEntries = CurrentSequence->Entries.Num();
 
-	// Entries is Blueprint-writable and can be emptied while a delay timer is pending.
+	// Entries is Blueprint-writable and can be emptied while a delay is running.
 	if (NumEntries == 0)
 	{
 		FinishSequence();
@@ -75,7 +73,8 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 			StepIndex = 0;
 		}
 
-		const FTransitionSequenceEntry& Entry = CurrentSequence->Entries[StepIndex];
+		// A copy, because the handlers of OnSequenceStepChanged can change the array.
+		FTransitionSequenceEntry Entry = CurrentSequence->Entries[StepIndex];
 
 		if (!Entry.Preset)
 		{
@@ -84,7 +83,7 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 			continue;
 		}
 
-		// StartTransition would reject this preset and ForceClear, aborting the whole sequence.
+		// BeginTransition would reject this preset and ForceClear, aborting the whole sequence.
 		if (!Entry.Preset->IsPlayable())
 		{
 			UE_LOG(LogTransitionFX, Warning, TEXT("PlaySequence: Entry %d's preset '%s' has no TransitionMaterial or EffectClass. Skipping."), StepIndex, *Entry.Preset->GetName());
@@ -95,20 +94,30 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 		UTransitionManagerSubsystem* Manager = GetManager();
 
 		CurrentSequenceStep = StepIndex;
+
+		const uint32 Serial = PlaybackSerial;
 		Manager->OnSequenceStepChanged.Broadcast(StepIndex);
+		if (PlaybackSerial != Serial)
+		{
+			// A handler has stopped this sequence or started another one.
+			return;
+		}
+
+		// A handler may have edited the entry it was told about. Use the edit if it can be played.
+		if (CurrentSequence->Entries.IsValidIndex(StepIndex))
+		{
+			const FTransitionSequenceEntry& Edited = CurrentSequence->Entries[StepIndex];
+			if (Edited.Preset && Edited.Preset->IsPlayable())
+			{
+				Entry = Edited;
+			}
+		}
 
 		const float SafeOverride = FMath::Max(0.0f, Entry.DurationOverride);
 		const float TargetDuration = (SafeOverride > 0.0f) ? SafeOverride : Entry.Preset->DefaultDuration;
 		const float PlaySpeed = TransitionFXConfig::CalculatePlaySpeed(Entry.Preset->DefaultDuration, TargetDuration);
 
-		// One-shot bind: remove any stale binding before adding to prevent duplicates.
-		Manager->OnTransitionCompleted.RemoveDynamic(this, &UTransitionSequencePlayer::OnSequenceStepFinished);
-		Manager->OnTransitionCompleted.AddDynamic(this, &UTransitionSequencePlayer::OnSequenceStepFinished);
-
-		// Scope-limit the internal-dispatch flag so StartTransition's sequence guard
-		// lets our own per-step call through without aborting the sequence.
-		TGuardValue<bool> DispatchGuard(bIsDispatchingSequenceStep, true);
-		Manager->StartTransition(Entry.Preset, Entry.Mode, PlaySpeed, Entry.bInvert, /*bHoldAtMax=*/false, Entry.OverrideParams);
+		Manager->BeginTransition(Entry.Preset, Entry.Mode, PlaySpeed, Entry.bInvert, /*bHoldAtMax=*/false, Entry.OverrideParams, /*bIsSequenceStep=*/true);
 		return;
 	}
 
@@ -118,55 +127,50 @@ void UTransitionSequencePlayer::StartSequenceStep(int32 StepIndex)
 }
 
 /**
- * Fired when the current entry's transition completes. Advances to the next entry
- * after DelayAfter (if any).
+ * Schedules the next entry after the current entry's DelayAfter. The next entry always starts in
+ * a later tick, even without a delay, so that each step starts on a fresh tick and the steps
+ * cannot recurse.
  */
-void UTransitionSequencePlayer::OnSequenceStepFinished()
+void UTransitionSequencePlayer::OnStepCompleted()
 {
-	// One-shot: always remove immediately to keep sequence step transitions deterministic.
-	GetManager()->OnTransitionCompleted.RemoveDynamic(this, &UTransitionSequencePlayer::OnSequenceStepFinished);
-
 	if (!bIsSequencePlaying || !CurrentSequence)
 	{
 		return;
 	}
 
+	// Entries is Blueprint-writable and may have been shortened since this entry started.
 	if (!CurrentSequence->Entries.IsValidIndex(CurrentSequenceStep))
 	{
 		FinishSequence();
 		return;
 	}
 
-	const float DelayAfter = FMath::Max(0.0f, CurrentSequence->Entries[CurrentSequenceStep].DelayAfter);
-	const int32 NextIndex = CurrentSequenceStep + 1;
+	DelayRemaining = FMath::Max(0.0f, CurrentSequence->Entries[CurrentSequenceStep].DelayAfter);
+	NextSequenceStep = CurrentSequenceStep + 1;
+}
 
-	UWorld* World = GetManager()->GetWorld();
-	FTimerDelegate Delegate = FTimerDelegate::CreateWeakLambda(this, [this, NextIndex]()
+/** Counts the delay down on the clock that drives the transitions, and starts the next entry once it is over. */
+void UTransitionSequencePlayer::Tick(float DeltaTime)
+{
+	if (NextSequenceStep == INDEX_NONE)
 	{
-		StartSequenceStep(NextIndex);
-	});
-
-	// Defer advancement via the timer manager so each step starts on a fresh tick
-	// (avoids unbounded recursion for null-preset skips and keeps frame timing predictable).
-	if (!World)
-	{
-		StartSequenceStep(NextIndex);
 		return;
 	}
 
-	if (DelayAfter <= 0.0f)
+	DelayRemaining -= DeltaTime;
+	if (DelayRemaining > 0.0f)
 	{
-		World->GetTimerManager().SetTimerForNextTick(Delegate);
+		return;
 	}
-	else
-	{
-		World->GetTimerManager().SetTimer(SequenceDelayTimerHandle, Delegate, DelayAfter, false);
-	}
+
+	const int32 StepIndex = NextSequenceStep;
+	NextSequenceStep = INDEX_NONE;
+	StartSequenceStep(StepIndex);
 }
 
 /**
  * Resets playback state, finishes the final step's transition, and broadcasts
- * OnSequenceCompleted. The subsystem's Tick skips its usual end-of-transition
+ * OnSequenceCompleted. The subsystem skips its usual end-of-transition
  * handling while a sequence is playing to prevent background frames between steps,
  * so the final effect is still active here and must be finished explicitly: it is
  * stopped if the last step ends revealed, or kept covering the screen if it ends covered.
@@ -175,77 +179,19 @@ void UTransitionSequencePlayer::FinishSequence()
 {
 	UTransitionManagerSubsystem* Manager = GetManager();
 
-	Manager->OnTransitionCompleted.RemoveDynamic(this, &UTransitionSequencePlayer::OnSequenceStepFinished);
-
-	if (UWorld* World = Manager->GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(SequenceDelayTimerHandle);
-	}
-
-	CurrentSequence = nullptr;
-	CurrentSequenceStep = INDEX_NONE;
-	CurrentLoopIteration = 0;
-	bIsSequencePlaying = false;
-
-	// Finish the final step's transition now that the sequence is complete.
-	if (Manager->IsTransitionPlaying())
-	{
-		Manager->FinishCompletedTransition();
-	}
-
+	Reset();
+	Manager->FinishCompletedTransition();
 	Manager->OnSequenceCompleted.Broadcast();
 }
 
-/**
- * Stops the active sequence mid-flight. Does NOT broadcast OnSequenceCompleted
- * (cancellation is not a successful completion).
- */
-void UTransitionSequencePlayer::Stop()
-{
-	if (!bIsSequencePlaying)
-	{
-		return;
-	}
-
-	UTransitionManagerSubsystem* Manager = GetManager();
-
-	if (UWorld* World = Manager->GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(SequenceDelayTimerHandle);
-	}
-
-	Manager->OnTransitionCompleted.RemoveDynamic(this, &UTransitionSequencePlayer::OnSequenceStepFinished);
-
-	// Reset sequence state BEFORE stopping the underlying transition so that any
-	// re-entrant callbacks see a clean state.
-	CurrentSequence = nullptr;
-	CurrentSequenceStep = INDEX_NONE;
-	CurrentLoopIteration = 0;
-	bIsSequencePlaying = false;
-
-	if (Manager->IsTransitionPlaying())
-	{
-		Manager->StopTransition();
-	}
-}
-
-/**
- * Clears all playback state without touching the underlying transition.
- * The subsystem's ForceClear / Deinitialize handles effect cleanup itself.
- */
+/** Clears all playback state without touching the underlying transition. */
 void UTransitionSequencePlayer::Reset()
 {
-	UTransitionManagerSubsystem* Manager = GetManager();
-
-	if (UWorld* World = Manager->GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(SequenceDelayTimerHandle);
-	}
-
-	Manager->OnTransitionCompleted.RemoveDynamic(this, &UTransitionSequencePlayer::OnSequenceStepFinished);
-
 	CurrentSequence = nullptr;
 	CurrentSequenceStep = INDEX_NONE;
 	CurrentLoopIteration = 0;
 	bIsSequencePlaying = false;
+	NextSequenceStep = INDEX_NONE;
+	DelayRemaining = 0.0f;
+	++PlaybackSerial;
 }

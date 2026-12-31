@@ -102,7 +102,8 @@ public:
 	 * the level is opened without a transition and an error is logged.
 	 * Stopping (StopTransition / ForceClear) or replacing (StartTransition) the fade-out
 	 * before it completes cancels the level transition: the level is not opened and no
-	 * fade-in plays on the next level load.
+	 * fade-in plays on the next level load. A repeated call for the level that is already
+	 * being opened is ignored.
 	 *
 	 * @param WorldContextObject The world context object.
 	 * @param LevelName The name of the level to open.
@@ -117,6 +118,8 @@ public:
 	 * The new level will automatically play the reverse transition (Fade In).
 	 * A null Preset falls back to the default fade; if no playable preset is available,
 	 * the level is opened without a transition and an error is logged.
+	 * The node finishes when the fade-out is over, just before the level is opened. The level
+	 * also opens if the calling object is destroyed before that.
 	 * If the fade-out is stopped (StopTransition / ForceClear) or replaced (StartTransition)
 	 * before it completes, the level is not opened, no fade-in plays on the next level load,
 	 * and the node finishes.
