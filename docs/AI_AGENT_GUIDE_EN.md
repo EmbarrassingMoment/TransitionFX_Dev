@@ -23,7 +23,7 @@ fade, loading-screen, or level-change code, read the plugin's agent guide:
 
 - Project install: `Plugins/TransitionFX/AGENTS.md`
 - Engine install:  `<EngineDir>/Engine/Plugins/Marketplace/TransitionFX/AGENTS.md`
-  (online copy: https://github.com/EmbarrassingMoment/TransitionFX/blob/main/Plugins/TransitionFX/AGENTS.md)
+  (online copy: https://github.com/EmbarrassingMoment/TransitionFX_Dev/blob/master/Plugins/TransitionFX/AGENTS.md)
 
 Use the bundled `DA_*` / `DA_Widget_*` presets; do not edit assets inside the plugin folder.
 ```

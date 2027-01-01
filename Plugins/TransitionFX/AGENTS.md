@@ -5,7 +5,7 @@ This file is for AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini C
 - Plugin version: see `VersionName` in `TransitionFX.uplugin`
 - Engine: Unreal Engine 5.5 or later, **Win64** (DX12 / SM6) and **Linux** (Vulkan; less tested, see Known limitations)
 - Works in Blueprint-only and C++ projects; no C++ is needed for standard use
-- Full docs: https://github.com/EmbarrassingMoment/TransitionFX (Quick Start, API Reference, FAQ, in English and Japanese)
+- Full docs: https://github.com/EmbarrassingMoment/TransitionFX_Dev (Quick Start, API Reference, FAQ, in English and Japanese)
 
 ## What the plugin does
 
@@ -183,4 +183,4 @@ Implement `ITransitionEffect` (`Initialize`, `UpdateProgress`, `Cleanup`, `SetIn
 - Linux is less tested than Win64: packaged Linux builds are verified, the Unreal Editor on Linux is not.
 - PostProcess presets need a PostProcess-capable pipeline (Deferred, or Forward with PostProcess enabled).
 - Single active transition per GameInstance; no multiplayer replication.
-- Pull requests to the upstream repository are not accepted; report issues at https://github.com/EmbarrassingMoment/TransitionFX/issues.
+- Pull requests to the upstream repository are not accepted; report issues at https://github.com/EmbarrassingMoment/TransitionFX_Dev/issues.
