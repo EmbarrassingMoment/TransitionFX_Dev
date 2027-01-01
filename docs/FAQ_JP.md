@@ -105,6 +105,10 @@ Latent Action は UE の Blueprint 機能で、非同期操作が完了するま
 
 はい。TransitionFX は **MIT ライセンス**の下で公開されており、ライセンス表示を含めることを条件に、商用利用、改変、再配布が制限なく許可されています。詳細はリポジトリルートの `LICENSE` ファイルを参照してください。
 
+### Q: TransitionFX は UEFN（Unreal Editor for Fortnite）で動作しますか？
+
+いいえ。TransitionFX は UEFN が制限しているランタイム機能に依存しています。具体的には、`SpawnActor` による PostProcessVolume の動的スポーン、`UMaterialInstanceDynamic` の生成とパラメータ操作、GameInstance サブシステム、および C++ プラグインのロードが挙げられます。これらはアーキテクチャ上の根本的な依存関係であり、軽微な非互換性ではないため、ビルドフラグや条件付きコンパイルで解決できるものではありません。Epic Games が将来的に UEFN のランタイム機能を拡張した場合には、サポートの可能性を改めて検討します。
+
 ---
 
 ## 応用・ベストプラクティス

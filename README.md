@@ -22,17 +22,7 @@ It renders high-quality transitions based on SDF (Signed Distance Field) math wi
 
 TransitionFX is designed with the top priority of enabling **indie and small-team developers to easily add transition effects to their games after the fact**. The goal is to incorporate high-quality transitions into games without requiring a dedicated tech artist and with minimal additional code.
 
-### Data-Driven Design
-All transition settings — effect type, duration, easing, audio — are consolidated into **Transition Preset (Data Asset)**. From Blueprints, simply pass the preset to the `Play Transition And Wait` node. Designers can swap presets to change effects without programmers modifying any calling code.
-
-### Latent Action Pattern
-TransitionFX uses **Latent Actions** for Blueprint nodes, eliminating the need for manual callback functions or flag management. Simply connect logic after the Completed pin for sequential execution. Combined with `bHoldAtMax` and `ReleaseHold`, loading screen patterns are also achievable.
-
-### GameInstance Subsystem
-The manager runs as a **GameInstance Subsystem**, persisting state across level transitions. The sequence of Fade Out → Level Transition → Fade In is managed automatically by the plugin. Input blocking and effect pool management are also handled automatically, minimizing interference with existing game code.
-
 ## Features
-*   **UE 5.5+ Native:** Optimized for the latest Unreal Engine features.
 *   **Procedural Rendering:** Texture-less SDF-based rendering ensures no degradation at any resolution and automatically corrects aspect ratio distortion.
 *   **Two Rendering Paths:** PostProcess (default) or a full-screen widget-layer overlay that also covers UMG/Slate UI — switch by preset, same Blueprint API. See [Widget-Layer Variants](#widget-layer-variants).
 *   **Design-First Workflow:**
@@ -42,33 +32,31 @@ The manager runs as a **GameInstance Subsystem**, persisting state across level 
 *   **Versatile Control:**
     *   **Forward / Reverse:** Control "Fade Out" and "Fade In" with a single preset using Transition Modes.
     *   **Speed Control:** Dynamic playback speed adjustment via `SetPlaySpeed`.
+    *   **Hold:** Pause with the screen covered via `bHoldAtMax` and resume with `ReleaseHold`, for example for a [loading screen](docs/QUICKSTART_EN.md#step-4-application-to-loading-screens).
 *   **Audio Integration:** Synchronize Sound Effects (SFX) with your transitions. The system manages the audio lifecycle, ensuring sounds play on start and stop automatically if the transition is cancelled.
 *   **Event System:** Access `OnTransitionStarted`, `OnTransitionCompleted`, and `OnTransitionHoldStarted` delegates for precise gameplay logic timing, plus `OnTransitionProgressChanged` and `OnProgressThresholdReached` for progress-driven logic.
-*   **Blueprint Support:** Includes a Latent Action node (`PlayTransitionAndWait`) for clean and easy scripting.
 *   **Sequence Playback:** Chain multiple transitions together using a `TransitionSequence` data asset, with per-entry duration overrides, inter-step delays, and optional looping.
 *   **Level Transitions:** `Open Level With Transition` fades out, opens the level, and fades back in on the new level automatically.
 *   **Editor Preview Tool:** Preview PostProcess transitions in the editor without PIE, with play, reverse, loop, speed, and scrubbing controls plus built-in GIF capture. See the [Preview Tool Manual](docs/TransitionFX_PreviewTool_Manual.md).
 
 ## Requirements & Platform Support
 
-*   **Engine Version:** Unreal Engine **5.5** or later. Earlier versions (5.3, 5.4) are not officially supported.
+*   **Engine Version:** Unreal Engine **5.5** or later.
 *   **Project Type:** Works with both **C++ and Blueprint-only** projects. No C++ coding is required for standard use.
 *   **Rendering:** PostProcess presets (`PostProcessTransitionEffect`) require a PostProcess-capable rendering pipeline (Deferred, or Forward with PostProcess enabled). Widget-layer presets (`WidgetTransitionEffect`) draw through Slate instead.
-*   **Platforms:** Win64 (DirectX 12 / SM6) and Linux (Vulkan). Both plugin modules list `Win64` and `Linux` in `PlatformAllowList` in `TransitionFX.uplugin`, so the plugin is not built for Mac, consoles, or mobile. Linux support is new and less tested than Win64: the runtime module is verified in packaged Linux builds cross-compiled from Windows, but the Unreal Editor on Linux has not been tested. SDF-based effects are GPU-bound, so performance on low-end GPUs may vary.
+*   **Platforms:** Win64 (DirectX 12 / SM6) and Linux (Vulkan). Linux is less tested than Win64, and the Unreal Editor on Linux has not been tested.
 
 ## Sample Project
 
 A ready-to-use sample project is available on the [Releases page](https://github.com/EmbarrassingMoment/TransitionFX_Dev/releases).
 It includes the full plugin source and two sample levels:
 
-*   **`L_ShowCase`:** Plays 58 presets: 36 of the 37 built-in effects (plus `DA_FadeToBlack`) and the 21 widget-layer (`DA_Widget_*`) presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
+*   **`L_ShowCase`:** Plays 58 presets. See [ShowCase Level](docs/SHOWCASE_LEVEL.md) (Japanese).
 *   **`L_WidgetLayerSample`:** Covers half the screen with an opaque UMG panel so you can compare widget-layer presets with their PostProcess counterparts. See [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) (Japanese).
 
 ▶ [Watch the sample video on YouTube](https://www.youtube.com/watch?v=L8d-S7VqaMs&feature=youtu.be)
 
 **Requirements:** Unreal Engine 5.8, Windows, DirectX 12 / SM6, Visual Studio 2022 (Game Development with C++ workload)
-
-> **Note:** The sample project targets UE 5.8 because its build targets use `BuildSettingsVersion.V7`, which requires UE 5.7 or newer. The plugin itself supports UE 5.5 and later.
 
 1. Download `TransitionFX_SampleProject_vX.X.X.zip` from the Releases page.
 2. Extract the zip to a folder (avoid paths with spaces or non-ASCII characters).
@@ -105,16 +93,9 @@ You can also choose `Miscellaneous` > `Data Asset` and pick the `Transition Pres
 
 *   **Effect Class:** `PostProcessTransitionEffect` (the default for new presets). Switch to `WidgetTransitionEffect` to also cover UMG/Slate UI — see [Widget-Layer Variants](#widget-layer-variants).
 *   **Transition Material:** Select `MI_Transition_Fade` (or `MI_Transition_Iris`, `MI_Transition_Diamond`, etc. — the bundled presets use these instances of the `M_Transition_*` masters). Widget-layer presets use the matching `MI_Widget_*` instance instead.
-*   **bOverrideTransitionColor / TransitionColor:** (Optional) Enable to give this preset its own transition color, such as fade-to-white, without passing an override on every call. The color is applied to the material's `FadeColor` parameter, and a color passed in `Override Params` at the call site still takes precedence.
 *   **Default Duration:** Set duration in seconds (e.g., `1.0`).
-*   **Easing Type / Progress Curve:** Choose an easing function (default: `Linear`). The `Progress Curve` slot appears only when `Easing Type` is `Custom Curve`; assign your own Float Curve there. See [Transition Timing & Easing](#transition-timing--easing).
-*   **bAutoBlockInput:** Set to `True` to ignore the player's movement and look input during the transition (default: `True`). The HUD is hidden as well. Clicks on UI widgets are not blocked.
-*   **bTickWhenPaused:** Set to `True` to allow the transition to play even when the game is paused (default: `True`).
-*   **Priority:** PostProcess volume priority (default: `1000`). Used only by `PostProcessTransitionEffect`; widget-layer presets use `WidgetZOrder` instead.
-*   **Widget ZOrder:** Z-order of the full-screen overlay (default: `10000`). Used only by `WidgetTransitionEffect`.
-*   **Audio:** (Optional) Assign a Sound asset to play. Includes Volume and Pitch controls.
 
-To check a preset without playing it, right-click it and choose `Asset Actions` > `Validate Assets` (validation also runs when you save it). It reports a missing Effect Class or Transition Material, a material without the `Progress` parameter, and a material whose domain does not match the Effect Class (`MI_Transition_*` for `PostProcessTransitionEffect`, `MI_Widget_*` for `WidgetTransitionEffect`).
+For the other settings (color, easing, input blocking, audio, and more) and for checking a preset without playing it, see [Quick Start Guide, Step 1](docs/QUICKSTART_EN.md#step-1-preset-creation).
 
 ![Screenshot of the TransitionPreset detail panel showing all properties](docs/images/quickstart_preset_settings.png)
 
@@ -144,14 +125,9 @@ Use the `Open Level With Transition` node to fade out, open a level, and fade ba
     *(Duration applies to both the fade-out and the fade-in)*
 
 ### 4. Events
-You can bind to the following events in the `TransitionManagerSubsystem`:
-*   **OnTransitionStarted:** Fired when the transition begins.
-*   **OnTransitionCompleted:** Fired when the transition finishes.
-*   **OnTransitionHoldStarted:** Fired when the transition holds at max progress (1.0) (if `bHoldAtMax` is true).
-*   **OnTransitionProgressChanged:** Broadcasts the eased progress (0.0 to 1.0) each tick while a transition is active.
-*   **OnProgressThresholdReached:** Fires once when progress crosses a value registered via `AddProgressThreshold`.
+`TransitionManagerSubsystem` has events for start, completion, hold, and progress that you can bind to. See [Quick Start Guide, Step 6](docs/QUICKSTART_EN.md#step-6-utilizing-events-delegates) for the list and how to bind them.
 
-> For a detailed guide including loading screen patterns, debug tips, and event usage, see the [Quick Start Guide](docs/QUICKSTART_EN.md).
+> For detailed steps, including the loading screen pattern and debugging, see the [Quick Start Guide](docs/QUICKSTART_EN.md).
 
 ## Documentation
 
@@ -223,40 +199,7 @@ Use the `Play Sequence And Wait` latent node, or call `PlaySequence` on the subs
 - `PlaySequence` is ignored while a level transition is pending.
 
 ## API Reference
-The tables below list the Blueprint-callable API. For pin details and C++ signatures, see the full [API Reference](docs/API_Reference_EN.md).
-
-### Blueprint Nodes
-
-| Node | Description |
-| :--- | :--- |
-| **Play Transition And Wait** | Plays a preset and continues from `Completed` when it finishes. |
-| **Play Transition And Wait With Duration** | Same as above, but takes a duration in seconds instead of a play speed. |
-| **Play Random Transition And Wait** | Plays a randomly chosen preset from an array. |
-| **Play Sequence And Wait** | Plays a `TransitionSequence`, including all loops, and then continues. |
-| **Open Level With Transition** | Fades out, opens the level, and fades back in on the new level automatically. |
-| **Open Level With Transition And Wait** | Latent version of the above. `Completed` fires when the fade-out has finished, just before the level is opened. |
-| **Quick Fade To Black / Quick Fade From Black** | Fire-and-forget black fade using the bundled `DA_FadeToBlack` preset. No preset setup is needed. |
-| **Is Any Transition Playing** | Returns true if a transition is active. |
-| **Apply Easing** | Pure math node that applies an `ETransitionEasing` curve to an alpha value. |
-
-### Subsystem Functions (`TransitionManagerSubsystem`)
-
-| Function | Description |
-| :--- | :--- |
-| **StartTransition(Preset, Mode, PlaySpeed, bInvert, bHoldAtMax, OverrideParams)** | Starts a transition without waiting. Set `bHoldAtMax` to keep the screen covered, for example while loading. |
-| **ReleaseHold()** | Lets a transition held at max progress complete. A held Fade Out keeps covering the screen after it completes. |
-| **StopTransition()** | Instantly stops the current transition, or removes the effect a completed Fade Out left covering the screen. Also stops a playing sequence. |
-| **ReverseTransition(bool bAutoStop)** | Reverses the playback direction (e.g., from Fade Out to Fade In) — also from a hold or from a completed Fade Out. |
-| **InvertTransition(bool bAutoComplete)** | Flips the mask and replays the transition forward. With `bAutoComplete = false` it holds at max progress. |
-| **SetPlaySpeed(float PlaySpeed)** | Changes the playback speed multiplier dynamically. |
-| **ForceClear()** | Clears all transition state and restores player input. Also available as the console command `TransitionFX.ForceClear`. |
-| **GetCurrentProgress()** | Returns the current progress (0.0 to 1.0) before easing. |
-| **IsTransitionPlaying()** | Returns true while a transition is playing or holding (false once it has completed, even if a completed Fade Out still covers the screen). |
-| **IsCurrentTransitionFinished()** | Returns true if the transition has reached its end state (useful for polling). |
-| **AddProgressThreshold(float Threshold) / ClearProgressThresholds()** | Registers or clears progress values that fire `OnProgressThresholdReached` once per transition. Registered thresholds stay until cleared; each new transition re-arms them. |
-| **OpenLevelWithTransition / PrepareAutoReverseTransition** | Level transitions. `PrepareAutoReverseTransition` only arms the fade-in for the next level load; it does not start a transition. |
-| **PlaySequence / StopSequence / IsSequencePlaying / GetCurrentSequenceStep** | Sequence playback. See [Transition Sequences](#transition-sequences). |
-| **PreloadTransitionPresets / AsyncLoadTransitionPresets** | Shader warmup. See [Performance Tips](#performance-tips). |
+See the [API Reference](docs/API_Reference_EN.md) for every Blueprint node and C++ function, with pin details and signatures.
 
 ## Built-in Effects
 
@@ -289,7 +232,7 @@ The tables below list the Blueprint-callable API. For pin details and C++ signat
 | **Chevron** | Stacked chevron (">") bands sweep across the screen, each band filling from its trailing edge. Band width, arrow slope, stagger and direction (Angle) are adjustable. | ![Chevron](docs/images/effect_chevron.webp) |
 | **Spiral** | A turning spiral unrolls from the center until it covers the screen. Supports adjustable rotation spin and start angle. | ![Spiral](docs/images/effect_spiral.webp) |
 | **Random Tiles** | A stochastic transition where grid tiles appear in a random order using procedural noise. | ![Random Tiles](docs/images/effect_random_tiles.webp) |
-| **Dissolve** | A classic transition where the screen dissolves like mist or sand using procedural noise. Optimized with a precise threshold margin. | ![Dissolve](docs/images/effect_dissolve.webp) |
+| **Dissolve** | A classic transition where the screen dissolves like mist or sand using procedural noise. | ![Dissolve](docs/images/effect_dissolve.webp) |
 | **Wind** | A directional wipe with streak noise, simulating wind blowing the image away. | ![Wind](docs/images/effect_wind.webp) |
 | **Cross Wipe** | A cross shape expands from the center, pushing the image into the four corners until it vanishes. | ![Cross Wipe](docs/images/effect_cross_wipe.webp) |
 | **Texture Mask** | Uses a grayscale texture to determine the transition order (Black=Start, White=End). Supports custom mask textures via Parameter Overrides. | ![Texture Mask](docs/images/effect_texture_mask.webp) |
@@ -332,9 +275,6 @@ The PostProcess path cannot cover UMG/Slate widgets drawn above the viewport. Fo
 
 *   **Widget ZOrder:** Presets expose `WidgetZOrder` (default `10000`). Raise it if your own widgets use a higher Z-order.
 *   **Not available on the widget layer:** **Pixelate**, **Swirl** and **Slice**. Pixelate and Swirl resample the scene, which an overlay cannot reproduce. Slice's material blends the scene in the reverse order from the other effects, which the widget-layer conversion does not support. Widget-layer variants of the remaining effects are planned for future releases.
-*   **Not shown in the Transition Preview Panel:** the editor preview tool renders materials through a PostProcess volume and only lists `MI_Transition_*`, so `MI_Widget_*` materials cannot be previewed there. Check widget-layer presets in PIE (`L_ShowCase` or `L_WidgetLayerSample`) instead.
-*   The widget-layer materials live in `Materials/Widget/` and share the SDF logic and the `Progress` / `Invert` / `FadeColor` parameters of their PostProcess counterparts.
-*   **See the difference:** the sample project's `L_WidgetLayerSample` level puts an opaque UMG panel on the right half of the screen and lets you play each `DA_Widget_*` preset next to its PostProcess counterpart. See [Widget Layer Sample](docs/WIDGET_LAYER_SAMPLE.md) (Japanese).
 
 | PostProcess (`DA_Iris`) — the UMG panel stays visible | Widget layer (`DA_Widget_Iris`) — the UMG panel is covered too |
 | :--- | :--- |
@@ -361,77 +301,17 @@ Control how the transition progresses over time using the `Easing Type` (`Easing
 | **Bounce Out** (`EaseOutBounce`) | Bouncing effect at the end of the transition. | ![EaseOutBounce](docs/images/easing_ease_out_bounce.webp) |
 | **Custom Curve** (`Custom`) | Uses your own Float Curve asset assigned to `Progress Curve`. | — |
 
-*Note: The `Progress Curve` slot only appears when `Custom Curve` is selected.*
-
 See [easings.net](https://easings.net/) for visualization of these curves.
 
 ## Performance Tips
 
-### Shader Preloading (Warmup)
-To prevent frame drops (hitching) when a transition plays for the first time, you can pre-compile the shaders using the Preload API.
+Unreal Engine compiles shaders the first time they are used, so a transition can stutter the first time it plays. To avoid this, pass your most-used presets to `PreloadTransitionPresets` early, for example in the GameInstance's `Init`. For soft-referenced presets, `AsyncLoadTransitionPresets` loads them in the background.
 
-**Problem:** Unreal Engine compiles shaders on-demand, which can cause a slight stutter (hitch) the first time a transition effect plays.
-**Solution:** The `PreloadTransitionPresets` function creates a temporary dynamic material instance to force the engine to prepare the shaders *before* gameplay starts.
-
-**How to use:**
-Call `PreloadTransitionPresets` in a safe place like **GameInstance Init** or **Level BeginPlay**.
-Pass an array of your most commonly used Transition Presets to this function.
-
-![Preload Transition Presets Blueprint](docs/images/performance_preload_bp.png)
-
-```cpp
-// C++ Example
-TArray<UTransitionPreset*> MyPresets = { FadePreset, WipePreset };
-TransitionSubsystem->PreloadTransitionPresets(MyPresets);
-```
-*Each unique material gets one temporary dynamic material instance, which is discarded immediately and never stored.*
-
-**API Reference:**
-*   **Function:** `TransitionManagerSubsystem->PreloadTransitionPresets(TArray<UTransitionPreset*> Presets)`
-
-### Asynchronous Loading (Soft References)
-If you want to load transition assets on-demand (e.g., during a loading screen) to save memory, use the Async API.
-It loads the assets in the background, then automatically runs the shader warmup, and finally fires a callback event.
-
-**How to use:**
-1. Pass an array of **Soft Object References** to `AsyncLoadTransitionPresets`.
-2. The system will load them in the background and warm up the shaders.
-3. The `OnComplete` event fires when everything is ready.
-
-TransitionFX does not keep the loaded presets in memory. Keep a hard reference to the ones you are going to play (for example in a variable of your GameInstance, set in the `OnComplete` event), otherwise garbage collection can unload them again, at the latest when the level changes.
-
-**Blueprint Usage:**
-Pass an array of Soft Object References. Connect your logic (e.g., Open Level) to the 'On Complete' delegate pin.
-
-`FTransitionPreloadCompleteDelegate` is a dynamic delegate, so bind it to a `UFUNCTION` with `BindDynamic` (`CreateLambda` is not available for dynamic delegates).
-
-```cpp
-// C++ Example
-// In your class declaration:
-//   UFUNCTION() void HandleTransitionsReady();
-
-TArray<TSoftObjectPtr<UTransitionPreset>> SoftPresets = { ... };
-
-FTransitionPreloadCompleteDelegate OnComplete;
-OnComplete.BindDynamic(this, &UMyGameInstance::HandleTransitionsReady);
-TransitionSubsystem->AsyncLoadTransitionPresets(SoftPresets, OnComplete);
-```
-
-**API Reference:**
-*   **Function:** `AsyncLoadTransitionPresets(TArray<TSoftObjectPtr<UTransitionPreset>> Presets, FTransitionPreloadCompleteDelegate OnComplete)`
+See [Quick Start Guide, Step 2](docs/QUICKSTART_EN.md#step-2-initialization) for usage and code examples.
 
 ## Project Settings
 
-Plugin-wide options are available under **Edit > Project Settings > Plugins > TransitionFX** (`UTransitionFXSettings`). Values are saved to `Config/DefaultGame.ini`, so they can also be edited directly:
-
-```ini
-[/Script/TransitionFX.TransitionFXSettings]
-MaxPoolSizePerEffectClass=3
-```
-
-| Setting | Default | Description |
-| :--- | :--- | :--- |
-| **Max Pool Size Per Effect Class** | `3` | Maximum number of pooled effect instances kept per effect class. Higher values reduce allocations when frequently switching between different effects; lower values reduce memory held by idle instances. Set to `0` to disable pooling entirely (used instances are released for garbage collection). |
+The pool cap per effect class (default `3`, `0` disables pooling) is set with **Max Pool Size Per Effect Class** under **Edit > Project Settings > Plugins > TransitionFX**. See the [API Reference](docs/API_Reference_EN.md#object-pooling) for details.
 
 ## Limitations & Notes
 
@@ -441,16 +321,10 @@ MaxPoolSizePerEffectClass=3
     *   UMG/Slate widgets are **not** covered by the transition.
     *   Use a `DA_Widget_*` preset (`WidgetTransitionEffect`) when the transition must cover UI, or use the `OnTransitionStarted` delegate to manually set widget visibility. See [Widget-Layer Variants](#widget-layer-variants).
 *   **Multiplayer:** TransitionFX operates **locally on each client**. The subsystem runs per GameInstance, so it is inherently client-side. There is no built-in replication or server-side transition control.
-*   **Packaging:** The plugin is included in packaged Win64 and Linux builds automatically when enabled in the Plugins window. Ensure `TransitionFX` is listed in your `.uproject` file under `Plugins` if you manage plugin references manually.
 
 ## Roadmap
 
-Planned features and their priorities are tracked in the [Roadmap](docs/ROADMAP_EN.md), together with what has already shipped. Current high-priority items:
-
-*   **Widget-layer variants for the remaining effects** (Pixelate, Swirl and Slice excluded)
-*   **Material parameter reference**
-
-Priorities may shift based on community feedback. Feature requests are welcome on [GitHub Issues](https://github.com/EmbarrassingMoment/TransitionFX_Dev/issues/new/choose).
+Planned features, their priorities, and what has already shipped are tracked in the [Roadmap](docs/ROADMAP_EN.md).
 
 ## Custom Effects
 
@@ -463,10 +337,6 @@ TransitionFX supports creating your own custom transition effects by implementin
 See [`ITransitionEffect.h`](Plugins/TransitionFX/Source/TransitionFX/Public/ITransitionEffect.h) and [`PostProcessTransitionEffect`](Plugins/TransitionFX/Source/TransitionFX/Public/PostProcessTransitionEffect.h) for a reference implementation.
 
 ## FAQ
-
-### Q: Does TransitionFX work with UEFN (Unreal Editor for Fortnite)?
-
-No. TransitionFX relies on runtime features that UEFN restricts, including dynamic PostProcessVolume spawning via `SpawnActor`, `UMaterialInstanceDynamic` creation and parameter manipulation, GameInstance Subsystems, and C++ plugin loading. These are fundamental architectural dependencies, not minor incompatibilities, so a simple build flag or conditional compilation cannot resolve them. If Epic Games expands UEFN's runtime capabilities in the future, we will re-evaluate support.
 
 For common questions and troubleshooting, see the [FAQ](docs/FAQ_EN.md).
 
