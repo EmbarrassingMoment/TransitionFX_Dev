@@ -2,7 +2,7 @@
 
 ## Bug Reports
 
-If you encounter a bug, please report it via the [GitHub Issues](https://github.com/EmbarrassingMoment/TransitionFX/issues) page using the **Bug Report** template.
+If you encounter a bug, please report it via the [GitHub Issues](https://github.com/EmbarrassingMoment/TransitionFX_Dev/issues) page using the **Bug Report** template.
 
 When reporting, include:
 
