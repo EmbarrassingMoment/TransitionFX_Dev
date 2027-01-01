@@ -105,6 +105,10 @@ Latent Actions are a UE Blueprint feature that allows a node to **pause executio
 
 Yes. TransitionFX is released under the **MIT License**, which permits commercial use, modification, and distribution with no restrictions beyond including the license notice. See the `LICENSE` file in the repository root.
 
+### Q: Does TransitionFX work with UEFN (Unreal Editor for Fortnite)?
+
+No. TransitionFX relies on runtime features that UEFN restricts, including dynamic PostProcessVolume spawning via `SpawnActor`, `UMaterialInstanceDynamic` creation and parameter manipulation, GameInstance Subsystems, and C++ plugin loading. These are fundamental architectural dependencies, not minor incompatibilities, so a simple build flag or conditional compilation cannot resolve them. If Epic Games expands UEFN's runtime capabilities in the future, we will re-evaluate support.
+
 ---
 
 ## Advanced Usage & Best Practices
